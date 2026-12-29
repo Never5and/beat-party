@@ -1088,6 +1088,10 @@ const defaults={music:79,fx:84,guide:72,offset:0,mute:false,rail:true,reduced:ma
 // Keep the v1 normal save intact. Challenge progress lives in its own book.
 function blankBook(){return {next:1,records:{},runs:0}}
 let duelMode=false,challenge=false,prefs={...defaults},save={...blankBook(),challenge:blankBook()},canSave=true;
+// A shared ?rail=0 link only affects this view. Scores and other settings
+// can be saved normally without changing the player's preferred assist.
+let stageOnly=false;
+function showRail(){return prefs.rail&&!stageOnly}
 function ledger(hard=challenge){return hard?save.challenge:save}
 function restoreBook(book,raw){
  if(!raw||typeof raw!=='object')return;
@@ -1339,7 +1343,7 @@ function cueSound(q,delay,when=null){
  let {tone,side,amp=1,rate=1}=q;
  fx(tone,amp,rate,delay,true,side===1?-.4:side===2?.4:0,when)
 }
-function actionSound(level,note,kind,weight=1,delay=0,automated=false,playerPan=0){
+function actionSound(level,note,kind,weight=1,delay=0,automated=false,playerPan=0,perfect=kind==='perfect'){
  const gain=playerPan?.61:1;
  const L=LEVELS[level],sd=note.side||0,release=kind==='up';
  const tone=release?(L.tail||'pop'):(L.sound||'drum');
@@ -1348,6 +1352,9 @@ function actionSound(level,note,kind,weight=1,delay=0,automated=false,playerPan=
  fx(tone,weight*gain,pitch,delay,automated,playerPan||(sd===1?-.28:sd===2?.28:0));
  if(sd===3)fx('clap',weight*.85*gain,.96,delay+.005,automated,playerPan);
  if(!release&&note.len)fx('puff',.6*gain,.94,delay,automated,playerPan);
+ // A short glint shares the hit's timestamp, FX volume and player pan.
+ // Do not echo the beat or add a guide pulse when no player has hit.
+ if(perfect&&!automated)fx('spark',weight*gain*(note.before<.5?.25:.39),release?1.46:1.31,delay,false,playerPan);
  if(kind==='perfect'&&!automated&&!prefs.metro)fx('tick',.46*gain,1.4,delay,false,playerPan)
 }
 // A short, irregular scatter of handclaps. It clears with the next scene.
@@ -1372,26 +1379,26 @@ function level(title,tag,rule,detail,labels,hat,c,sound,tail='',difficulty=1,ext
  let id=LEVELS.length,m=MUSIC[id];
  LEVELS.push({id,title,tag,rule,detail,labels,split:labels.length>1,hat,c,sound,tail,difficulty,m,chapter:floor((id-1)/5),...extra})
 }
-level('咚咚开场','隔拍接鼓','先听「咚」，下一拍接鼓','看中间的红鼓，白圈和黄圈重合时敲。',['敲鼓'],'phones',YELLOW,'drum');
+level('咚咚开场','隔拍接鼓','金音符落到中间红鼓时敲','两边的鼓手先敲，等音符飞到中间再接下一拍。',['敲鼓'],'phones',YELLOW,'drum');
 level('吐司起飞','抛物接力','吐司落到盘子时点一下','看盘子上的黄圈，白圈收拢到黄圈时接住。',['接住'],'chef','#ffad66','pat');
 level('雨点弹奏','左右接雨','雨滴碰到伞尖时点对应侧','蓝雨滴落在左边，红雨滴落在右边。',['左伞','右伞'],'duck',SKY,'drop','',1);
-level('气球打气站','蓄力与松手','按住打气，指针到星星松手','白圈合拢时按住，绿圈合拢时松手。',['打气'],'bunny',PINK,'thump','whoop',2);
-level('蘑菇复读机','听音回奏','先听四拍，再原样敲一遍','先让蘑菇演奏，轮到你再照着亮点回奏。',['回奏'],'mush',LEAF,'wood','',2,{echo:true});
+level('气球打气站','蓄力与松手','黄标到把手按住，绿标到时松','盯着打气筒的把手，绿标落下时指针也会到星星。',['打气'],'bunny',PINK,'thump','whoop',2);
+level('蘑菇复读机','听音回奏','先听四拍，再原样敲一遍','白音符先听，金音符落到蘑菇帽时敲。',['回奏'],'mush',LEAF,'wood','',2,{echo:true});
 level('浪尖起跳','长短浪','看板头，浪标进黄圈再跳','「跳」点一下。「按」按住，等「松」进圈再放手。',['起跳'],'sail',MINT,'puff','drop',2);
 level('螃蟹照相馆','停拍陷阱','螃蟹到黄圈拍照，海胆别拍','对准取景框中间，红叉经过时停一拍。',['拍照'],'straw','#ff9677','snap','',2,{traps:true});
 level('海风邮局','交叉分拣','信封落印时，按邮票箭头分拣','左箭头寄左船，右箭头寄右船。别跟着来向走。',['左船','右船'],'mail','#5cdeed','clack','',2);
-level('八爪面馆','拉面与撒料','按住拉面，松开后点按撒料','面团要拉长。看到葱花和鸡蛋，跟着连点。',['拉面'],'chef','#ffaf56','pop','skid',3);
+level('八爪面馆','拉面与撒料','按住拉面，松开后点按撒料','面团碰筷子时按住，拉到上圈松手。配料落碗时点按。',['拉面'],'chef','#ffaf56','pop','skid',3);
 level('落日合击','双手合拍','看贝壳颜色，金色要一起拍','左蓝右红。金色合拍可按空格或中间的合字。',['左拍','右拍'],'sail','#ff9376','clap','',3,{duo:true});
-level('末班地铁','左右长按','白圈合拢按住，绿圈合拢松手','看车门上的标记，蓝色按左，红色按右。',['左门','右门'],'mail','#a798fb','bell','clack',3);
+level('末班地铁','左右长按','车票进槽按住，绿票进槽松手','看车门上的票槽。蓝票按左门，红票按右门。',['左门','右门'],'mail','#a798fb','bell','clack',3);
 level('街角反拍','半拍投篮','篮球弹回手里时点按投篮','橙球落在正拍，紫球会迟半拍落到手里。',['投篮'],'ball',GOLD,'thump','',3);
-level('镜面舞厅','反向回奏','看四拍示范，再左右反着跳','节奏不变，蓝换红、红换蓝。轮到你再按。',['左跳','右跳'],'bunny','#ff89dd','high','',3,{echo:true});
+level('镜面舞厅','反向回奏','看四拍示范，再左右反着跳','看左边示范。跟右边落下的箭头，在脚边亮圈按键。',['左跳','右跳'],'bunny','#ff89dd','high','',3,{echo:true});
 level('搓碟高手','滑动换向','跟箭头搓碟，长箭头按住再松','箭头到唱片中心时滑动或点按，绿圈合拢时松手。',['左搓','右搓'],'phones','#7f83ff','vinyl','zap',4,{scratch:true});
 level('午夜快车','转向与刹车','左右过弯，黄灯合按刹车','黄灯按住合拍键，过线松手。红叉路牌别碰。',['左转','右转'],'pilot','#6fbcff','skid','thump',4,{duo:true,traps:true});
 level('黑洞捉星','消失的拍点','星星入洞后，数着拍子接住它','从发射到接住一共两拍。黑洞会挡住一段路。',['捕星'],'wizard','#ae8dff','glass','',3,{vanish:true});
 level('磁力工厂','连打组装','跟着铆钉敲，金色双钉一起敲','零件成组到达，有的只隔半拍。蓝左红右。',['左锤','右锤'],'light','#9ae7bb','clack','',4,{duo:true});
 level('行星弹弓','轨道蓄力','按住绕行，松手弹射，再点中星星','绿星进上圈按住，绕一圈松手。黄星进右圈点按。',['弹射'],'pilot','#ff91cc','gong','zap',4);
 level('闪电指挥','重拍与休止','照电光指挥，乌云处停拍','蓝左红右，双闪合拍。两道闪电可能只隔半拍。',['左闪','右闪'],'wizard',YELLOW,'zap','',5,{duo:true,traps:true});
-level('全员返场','十幕串烧','每四小节换场，跟随新动作','看舞台上的黄圈。白圈合拢时按，绿圈合拢时松。',['左拍','右拍'],'crown',RED,'drum','bell',5,{duo:true,remix:true});
+level('全员返场','十幕串烧','每四小节换场，跟随新动作','每幕看道具落点。最后一幕金标同时按，绿标落鼓时松。',['左拍','右拍'],'crown',RED,'drum','bell',5,{duo:true,remix:true});
 
 const REMIX=[1,3,4,7,8,10,11,14,17,20];
 const stageNumber=(id,b)=>id===20?REMIX[clamp(floor((b+1e-7)/16),0,REMIX.length-1)]:id;
@@ -1564,19 +1571,19 @@ const BOOK=LEVELS.map((l,i)=>i?makeChart(i):null);
 // cells instead. Braces add one sixteenth after the previous cell.
 // Echo rows encode the model's four beats. The player answers on the next four.
 const PROFILES=[null,
- [6,'鼓点加花','听两侧领奏，接中鼓连敲','音符先听。两下很近时，试试 F、J 交替敲。'],
+ [6,'鼓点加花','每个金音符落鼓都要敲','跟着音符落点连敲。两下很近时，试试 F、J 交替敲。'],
  [7,'高低双抛','吐司先后落盘，每块都要接','星标高抛飞得慢，看盘边白圈判断先后。'],
  [8,'交错阵雨','左右伞交替接雨，留意同侧连点','先看伞尖，雨紧时按蓝左、红右交替点。'],
- [7,'变速打气','看清长短，绿圈合拢就松手','一拍短按和长蓄力交替，松手后准备接下一只。'],
- [8,'密集回声','听四拍，再把连音和空拍都敲回来','先听蘑菇演奏。亮点之间的空位也要记住。'],
+ [7,'变速打气','黄标到把手按住，绿标到时松','长短交替，有的只隔半拍。松手后准备再按。'],
+ [8,'密集回声','听四拍，再把连音和空拍都敲回来','白音符先听，每个金音符碰到蘑菇帽都要敲。'],
  [9,'双浪切分','看板头黄圈，短浪连跳，长浪接跳','「按」进圈按住，「松」进圈放开，马上准备跳。'],
- [9,'连拍快门','连续拍螃蟹，跳过夹在中间的海胆','红叉进圈别拍，紧跟的白圈要接住。'],
+ [9,'连拍快门','连续拍螃蟹，跳过夹在中间的海胆','红叉进圈别拍，紧跟的螃蟹要拍到。'],
  [10,'交叉急件','跟着邮票箭头，连续分左右','信件会交叉换边。看箭头，不跟来向走。'],
- [10,'切分撒料','拉面松手，跟着切分音连点撒料','面团按住，绿圈到顶松手，鸡蛋和葱花要点按。'],
+ [10,'切分撒料','拉面松手，跟着切分音连点撒料','面团碰筷子时按住，拉到顶松手。配料落碗时点按。'],
  [11,'双手轮击','左右快速轮击，重音接金色合拍','蓝左红右。遇到金色，用空格或中间的合拍键。'],
- [9,'短门急停','左右换门，连续按住再松手','一边松开就准备按另一边。留意半拍短门。'],
+ [9,'短门急停','左右换门，连续按住再松手','看车票进槽。绿票进槽就松手，最短只隔半拍。'],
  [10,'反拍追球','连续反拍投篮，跟住紫球的落点','橙球在正拍，紫球在拍子之间。盯手边的黄圈。'],
- [11,'镜像连步','连续四拍示范，左右对换跳回来','看完再动，节奏照旧。蓝换红，红换蓝。'],
+ [11,'镜像连步','连续四拍示范，左右对换跳回来','左边示范，右边箭头已经反过来。箭头落地时按。'],
  [11,'急停搓碟','急速换向，间奏里等重拍再出手','点左右键或滑动。长箭头按住，绿圈合拢松手。'],
  [12,'连续发卡弯','快速变道，合按刹车，绕开红叉','红叉停手。黄灯合按，松开后立刻准备转向。'],
  [10,'双星穿梭','星星成对入洞，按原来的间隔接住','飞行都是两拍。看清发射间隔，跟住第二颗星。'],
@@ -2090,7 +2097,7 @@ function showHit(r,z){
   const remaining=r.clock?r.clock+z.at*r.spb-acNow():0;
   const marked=prefs.metro&&prefs.guide>10;
   const gain=(z.q===3?1:.87)*(marked?1-.66*clamp((-remaining-.042)/.085):1);
-  actionSound(z.n.stage,z.n,z.part==='r'?'up':z.q===3?'perfect':'hit',gain,clamp(remaining,0,.095),false,playerPan(r));
+  actionSound(z.n.stage,z.n,z.part==='r'?'up':z.q===3?'perfect':'hit',gain,clamp(remaining,0,.095),false,playerPan(r),z.q===3);
  }else{
   let gap=z.b-r.lastFault;r.lastFault=z.b;
   if(gap>.21)playerFx(r,z.trap?'buzz':'miss',.78,.95)
@@ -2538,7 +2545,9 @@ function renderStage(r,x,y,w,h,kind='full',override){
  memo('bg'+id+'_'+X+'_'+Y,-X,-Y,X*2,Y*2,min(1.7,max(.62,D*sc),sqrt(3500000/(4*X*Y))),()=>backdrops[id](params));
  let jolt=prefs.reduced?0:kick(p.lastBad,.38)*5*sin(77*p.b);
  place(jolt,0);
- stages[id](p,params);drawTargets(p);pop();pop();pop();
+ stages[id](p,params);
+ // The next moving prop must stay above the previous perfect-hit effect.
+ perfectReward(p);drawTargets(p);drawFlights(p);pop();pop();pop();
  return p
 }
 
@@ -2577,7 +2586,9 @@ function landing(p,x,y,r,aspect=1){
  let inner=stop?RED:YELLOW,outer=up?MINT:WHITE;
  let bloom=prefs.reduced?0:contact?1-clamp(-q.seconds/.085):0;
  let width=clamp(r*.13,5.4,aspect<.56?12:8),distance=clamp(r*1.11,48,aspect<.56?116:87);
- const scan=r+distance*v;
+ const moving=!!motionLead[p.st];
+ const scan=r+distance*v*(moving?.73:1);
+ if(moving)width*=.87;
  place(x,y,1,0,aspect);
  if(!stop){
   disc(0,0,r,null,INK,width+6);
@@ -2592,7 +2603,8 @@ function landing(p,x,y,r,aspect=1){
  if(d>0&&(!up||d<=q.span)){
   alpha(lerp(1,.28,clamp((v-.78)/.22)));
   for(let j=0;j<4;j++){
-   let a=HALF*j-PI*.22,e=HALF*j+PI*.22;
+   const arcSize=moving?.165:.22;
+   let a=HALF*j-PI*arcSize,e=HALF*j+PI*arcSize;
    arc(0,0,scan,a,e,INK,width+6);
    arc(0,0,scan,a,e,stop?RIGHT:outer,width)
   }
@@ -2620,31 +2632,32 @@ function drawTargets(p){
  if(!q||!q.focus||p.b<p.r.begin-.78)return;
  const {n,side,up}=q;
  const over=(x,y,r,s=1)=>landing(p,x,y,r,s);
- const pair=(x,y,r,s=1)=>{
-  if(side!==2)over(-x,y,r,s);
-  if(side!==1)over(x,y,r,s)
- };
+ function object(radius,aspect=1){
+  const draw=dir=>over(...flightPoint(p.st,n,dir,0,up),radius,aspect);
+  if(side===3||(p.st===19||p.st===20)&&q.stop){draw(-1);draw(1)}
+  else draw(signedLane(n))
+ }
  switch(p.st){
-  case 1:over(0,40,107,.39);break;
+  case 1:object(107,.39);break;
   case 2:over(-283,103,110,.38);break;
-  case 3:pair(289,-76,41);break;
-  case 4:if(up)over(471,33,33);else over(-221,22,85,.57);break;
-  case 5:over((n.slot-3.5)*69.7,-133,29);break;
+  case 3:object(45);break;
+  case 4:object(68,.77);break;
+  case 5:object(49,.9);break;
   case 6:surfTarget(p);break;
-  case 7:over(199,19,89);break;
-  case 8:over(0,91,83,.72);break;
-  case 9:if(up)over(0,-165,54,.65);else over(0,n.len?-12:34,59);break;
-  case 10:pair(372,2,55);break;
-  case 11:pair(395,-58,55);break;
-  case 12:over(-178,54,55);break;
-  case 13:over((n.slot-3.5)*53,181,25);break;
-  case 14:pair(246,103,58);break;
+  case 7:object(92);break;
+  case 8:object(87,.75);break;
+  case 9:object(up?52:59,up?.8:1);break;
+  case 10:object(54);break;
+  case 11:object(71,.8);break;
+  case 12:object(61);break;
+  case 13:object(54,.92);break;
+  case 14:object(58);break;
   case 15:over(signedLane(n)*336,108,70);break;
-  case 16:over(343,29,56);break;
-  case 17:pair(301,54,54,.86);break;
-  case 18:if(n.len)over(-29,-160,45);else over(334,-37,48);break;
-  case 19:pair(364,110,50);break;
-  case 20:pair(119,56,45);break
+  case 16:object(56);break;
+  case 17:object(55,.88);break;
+  case 18:object(n.len?53:54);break;
+  case 19:object(53);break;
+  case 20:object(49);break
  }
 }
 function cueInstruction(p){
@@ -2662,30 +2675,459 @@ function cueInstruction(p){
   if(p.st===1)return '敲！';
   return L.labels[s===2?1:0]+'！'
  }
- if(q.up)return d>1.04?'按住  ·  还剩 '+ceil(d-.01)+' 拍':'绿圈合拢时松手';
+ if(q.up){
+  if(d>1.04)return '按住  ·  还剩 '+ceil(d-.01)+' 拍';
+  return ({4:'绿标到把手时松手',6:'松字到板头时放开',9:'面拉到上圈松手',11:'绿票进槽时松手',14:'绿标到唱片中心松手',18:'绿星回到上圈松手',20:'绿标落鼓时松手'})[p.st]||'绿圈合拢时松手'
+ }
  if(q.hold){
   if(p.st===15)return '准备合按刹车';
   if(p.st===6)return '长浪  ·  准备按住 '+q.n.len+' 拍';
   return (s===3?'合拍':s===1?'左边':s===2?'右边':'')+'按住 '+q.n.len+' 拍'
  }
- if(p.st===1&&p.r.hard&&q.n.before<=1)return '接着敲！';
- if(p.st===1)return d>.75?'听同伴敲':'下一拍接鼓';
- if(p.st===2)return '白圈收拢时接住';
+ if(p.st===1)return '金音符落鼓时敲';
+ if(p.st===5)return '金音符落到蘑菇帽时敲';
+ if(p.st===2)return '吐司落到盘子时接住';
  if(p.st===6)return '浪标进黄圈就跳';
  if(p.st===7)return '对准黄圈拍照';
  if(p.st===12&&p.r.hard)return q.n.tag==='purple'?'紫球  ·  抓反拍':'橙球  ·  跟正拍';
  if(p.st===12)return q.n.tag==='purple'?'紫球  ·  慢半拍':'橙球  ·  跟正拍';
- if(p.st===16)return d>1?'数两拍':'等白圈合拢';
- if(p.st===9)return '点按撒料';
+ if(p.st===16)return d>1?'数两拍':'星星到手心再接';
+ if(p.st===9)return '配料入碗时点按';
  if(p.st===18)return '点右边的黄星';
  if(s===3)return '双手合拍';
  if(s){
   if(p.st===3)return s===1?'左伞接雨':'右伞接雨';
   if(p.st===8)return s===1?'寄左船':'寄右船';
-  if(p.st===13)return s===1?'向左跳':'向右跳';
+  if(p.st===13)return s===1?'蓝箭头落地按左':'红箭头落地按右';
   return '准备'+L.labels[s-1]
  }
  return ''
+}
+
+
+// motion
+// Stage choreography. The player's objects travel in chart beats, including
+// during the count-in, on a slow practice pass and on both sides of a duel.
+// Every destination uses the same path at d=0 as the incoming object.
+const STEP_X=292,STEP_GAP=149,STEP_Y=131;
+const motionLead={1:1,3:1.26,4:1.09,5:1.16,7:1.18,8:1.6,9:1.12,10:1.36,11:1.22,12:1.5,13:1.19,14:1.42,16:.77,17:1.2,18:1.56,19:1.34,20:1.28};
+function flightPoint(st,n,dir,d,up=false){
+ switch(st){
+  case 1:{
+   // Each unadorned call and response spans exactly one quarter note.
+   // A little lateral bias keeps the descending note clear of the eyes.
+   const b=clamp(d);
+   return [(n.from===2?1:-1)*376*b*(1+.23*(1-b)),40-24*b-518*b*(1-b)]
+  }
+  case 3:{
+   const v=d/1.26;
+   return [dir*(289-211*v),-76-77*v-53*sin(PI*v)]
+  }
+  case 4:return [-221,22-195*d];
+  case 5:return [(floor(n.slot/2)-1.5)*148,17-184*d];
+  case 7:return [90+334*d,31-120*d-41*sin(d*PI/1.18)];
+  case 8:{
+   const v=1-d/n.lead;
+   return [(n.from===1?-1:1)*610*(1-v*v),91-198*sin(v*PI)-57*(1-v)]
+  }
+  case 9:
+   if(!n.len)return [336*d,34-206*sin(clamp(d)*PI*.61)-65*d];
+   if(up)return [0,-157+169*clamp(d/n.len)];
+   return [-214*d,-12-31*d-111*sin(PI*d)];
+  case 10:return [dir*(372-114*d),2-157*d];
+  case 11:return [395*dir,38-186*d];
+  case 12:{
+   const v=1-d/n.lead;
+   return [-630+452*v,54-(n.tag==='purple'?273:206)*sin(PI*v)+54*(1-v)]
+  }
+  case 13:return [STEP_X+STEP_GAP*dir,STEP_Y-238*d];
+  case 14:return [246*dir,103-196*d];
+  case 16:return [343-382.5*d,29-22.5*d-93*sin(PI*d*.5)];
+  case 17:return [dir*(263+212*d),54];
+  case 18:{
+   if(!n.len)return [334+188*d,-37-85*sin(min(1,d)*PI)-21*d];
+   if(!up)return [-29-267*d,-160+77*d];
+   const a=TAU*(1-clamp(d/n.len))-HALF,x=320*cos(a),y=164*sin(a)+164;
+   return [-29+x*cos(.18)+y*sin(.18),-160-x*sin(.18)+y*cos(.18)]
+  }
+  case 19:return [dir*364,110-209*d];
+  case 20:return [(119+56*d)*dir,56-205*d]
+ }
+}
+// Visit the whole visible queue. Never derive a trajectory from the closest
+// pending input: that would hide the second note of a rapid pair. An early
+// successful tap still completes its journey to the musical instant.
+function stageFlights(p,draw){
+ const {st,b,r,all}=p,lead=motionLead[st];
+ if(!lead)return;
+ for(let i=all.length-1;i>=0;i--){
+  const n=all[i];if(n.at<r.begin-.00001||n.at-b>lead||n.end-b<-.14)continue;
+  function emit(up){
+   const d=(up?n.end:n.at)-b;
+   const orbit=up&&(st===9||st===18);
+   const span=orbit?n.len:st===8||st===9||st===12?n.lead:lead;
+   if(d>span||d<-.14||orbit&&n.at>b)return;
+   if(up&&(p.status(n)<0||p.status(n,'r')<0))return;
+   const visit=dir=>{
+    const pos=flightPoint(st,n,dir,max(0,d),up);
+    const size=d<0?1-smooth(-d/.14):lerp(1,st===9&&up?.96:.69,smooth(d/span));
+    if(size>.001)draw(n,dir,d,pos[0],pos[1],size,up)
+   };
+   if(n.side===3||n.tag==='rest'&&(st===19||st===20)){visit(-1);visit(1)}
+   else visit(signedLane(n))
+  }
+  if(n.len)emit(true);
+  emit(false)
+ }
+}
+function dotGuide(x,y,r,c=WHITE){
+ disc(x,y,r+2.3,INK);disc(x,y,r,c)
+}
+function noteMedal(x,y,scale,angle=0){
+ place(x,y,scale,angle);
+ disc(0,3,45,INK,WHITE,7);
+ disc(0,0,45,GOLD,INK,5.5);
+ disc(0,-5,39,YELLOW);
+ arc(0,0,36,3.51,4.32,WHITE,5.6);disc(29,-16,3.6,WHITE);
+ musicSign(2,-1,32,INK,.13,false,INK,1.8);
+ pop()
+}
+function comet(p,n,dir,d,x,y,v){
+ const {st}=p,drum=st===1,side=n.from===2?1:-1;
+ // One dotted line in front of the leading note per destination. The solid
+ // tapered ribbon is behind it, so the point of contact is never ambiguous.
+ if(p.mark?.n===n&&d>.12){
+  const step=drum?.094:.184;
+  for(let t=step;t<d-.061;t+=step){
+   const [a,b]=flightPoint(st,n,dir,t);
+   dotGuide(a,b,drum?5.8:4.2)
+  }
+ }
+ if(d>0&&!prefs.reduced){
+  const span=min((drum?1:1.16)-d,drum?.256:.37);
+  if(span>.015){
+   const dot=t=>flightPoint(st,n,dir,d+t*span);
+   const point=dot(1);flash(point[0],point[1],14,YELLOW,INK,3);
+   for(let k=4;k>=1;k--){
+    const a=dot(k/5),b=dot((k-1)/5);
+    const w=(6-k)*v*(drum?7.3:5.8);
+    seg(...a,...b,INK,w+5);seg(...a,...b,k>2?RED:TANG,w);
+    seg(...a,...b,YELLOW,w*.43)
+   }
+  }
+ }
+ const tilt=drum?side*(.36-.79*clamp(d)):.13*sin(d*PI*2);
+ noteMedal(x,y,v*(drum?1.1:.96),tilt)
+}
+// Long notes have a coloured leader and a contrasting mint end cap. They
+// are connected even before the first press, including half-beat holds.
+function holdRibbon(p,n,dir){
+ if(!n.len||p.st===9||n.end<p.b||p.status(n)<0||p.status(n,'r')<0)return;
+ const d=max(0,n.at-p.b),tail=min(n.end-p.b,motionLead[p.st]);
+ if(tail-d<.01)return;
+ const a=flightPoint(p.st,n,dir,d),b=flightPoint(p.st,n,dir,tail,true);
+ const c=n.side?laneColor(n.side):YELLOW;
+ seg(...a,...b,INK,29);seg(...a,...b,MINT,19);
+ if(d>0)seg(...a,...b,c,10);
+ if(!prefs.reduced)for(let k=n.end-p.b-.25;k>d+.1;k-=.25){
+  if(k>tail)continue;
+  const [x,y]=flightPoint(p.st,n,dir,k,true);
+  disc(x,y,4,WHITE)
+ }
+}
+function pressMedal(x,y,v,up,side=0){
+ place(x,y,v);
+ const col=up?MINT:laneColor(side);
+ disc(0,2,42,INK,WHITE,6);disc(0,0,41,col,INK,5.4);
+ head(up?'松':'按',0,-1,41,INK,56);
+ arc(0,0,34,-2.6,-1.94,WHITE,4.2);
+ pop()
+}
+function gateTicket(x,y,v,up,side){
+ place(x,y,v);
+ const c=up?MINT:laneColor(side),d=side===1?-1:1;
+ box(-58,-38,116,80,14,INK,WHITE,6);
+ box(-58,-38,116,76,14,c,INK,5);
+ for(let k of [-1,1])disc(0,k*38,7,INK);
+ seg(6*d,-19,6*d,19,INK,3);
+ arrowMark(31*d,0,.8,side);
+ head(up?'松':'按',-24*d,-1,35,INK,43);
+ pop()
+}
+function swoosh(x,y,v,angle,c=WHITE){
+ place(x,y,v,angle);
+ for(let k=-1;k<=1;k++){
+  const a=k*16,b=k?63:75;
+  seg(a,-38,a,-b,INK,9);seg(a,-38,a,-b,c,4.4)
+ }
+ pop()
+}
+function photoSubject(p,n,d,x,y,v){
+ const stop=n.tag==='rest',fast=p.r.hard&&(n.before<=.5||n.after<=.5);
+ const z=(fast?.84:1)*v*lerp(1,.55,clamp(d/1.18));
+ if(d>0)shade(x,151,83*z,12*z);
+ if(stop){
+  urchin(x,y,z*.94,p.b);crossMark(x+58*z,y-49*z,1.07*z)
+ }else{
+  crab(x,y-6*z,z,p.u,p.hit(n));
+  if(d<.52)flash(x-65*z,y+21*z,13*z,WHITE,INK,3)
+ }
+}
+function orbitStar(p,n,d,x,y,v,up){
+ if(!n.len){
+  if(d>.18&&d<1.2)swoosh(x,y,.75*v,1.1,YELLOW);
+  starShadow(x,y,49*v,.33+p.b,YELLOW);
+  return
+ }
+ if(up&&p.b<n.at+.03)return;
+ const z=up&&d>=0?1:v;
+ const angle=up?-.1+p.b*.26:.23+d*.36;
+ starShadow(x,y,54*z,angle,MINT);
+ disc(x,y,24*z,MINT);
+ if(!up||d<=min(n.len*.4,.63))head(up?'松':'按',x,y-z,33*z,INK,37*z);
+ else star(x,y,19*z,PAPER,INK,3*z)
+}
+function drawFlights(p){
+ const {st,b}=p;if(!motionLead[st])return;
+ if(st===4||st===11||st===14||st===20){
+  for(let n of p.ns){
+   if(!n.len||n.at<p.r.begin-.00001||n.at-b>motionLead[st]||n.end<b)continue;
+   if(n.side===3){holdRibbon(p,n,-1);holdRibbon(p,n,1)}
+   else holdRibbon(p,n,signedLane(n))
+  }
+ }
+ stageFlights(p,(n,dir,d,x,y,v,up)=>{
+  switch(st){
+   case 1:case 5:comet(p,n,dir,d,x,y,v);break;
+   case 3:{
+    const side=n.side,c=laneColor(side);
+    if(d>.08){
+     const [a,k]=flightPoint(st,n,dir,d+.08);
+     const angle=atan2(a-x,y-k);
+     swoosh(x,y,v*.88,angle,c)
+    }
+    water(x,y,42*v,c);
+    arrowMark(x,y+7*v,.74*v,side);
+    break
+   }
+   case 7:photoSubject(p,n,d,x,y,v);break;
+   case 8:{
+    const z=d<0?v:1-.13*d/n.lead;
+    envelope(x,y,z,n.side,(n.from===1?-1:1)*(max(0,d)/n.lead)*.48-.07);
+    break
+   }
+   case 4:case 9:{
+    if(st===9&&!n.len){
+     if(n.tag==='egg'){oval(x,y,47*v,38*v,WHITE,INK,5,d*2);disc(x,y,22*v,GOLD,INK,4)}
+     else{place(x,y,1.05*v,d*5);for(let i=-1;i<2;i++)pill(i*19,i*12,21,55,LEAF,INK,4);pop()}
+     break
+    }
+    if(st===9&&up&&b<n.at+.09)break;
+    if(st===9&&!up){
+     if(d>.18)for(let z=.17;z<d-.16;z+=.16)dotGuide(...flightPoint(9,n,0,z),4);
+     for(let j=0;j<10;j++){
+      const a=j*TAU/10+d*3;
+      disc(x+cos(a)*v*38,y+sin(a)*v*38,13*v,YELLOW,INK,3)
+     }
+    }
+    if(st===9&&up&&d>.64){
+     starShadow(x,y,42*v,.11*b,MINT)
+    }else pressMedal(x,y,v,up);
+    if(st===4&&!up&&d>.22){
+     const a=y+58*v;
+     line([x-16*v,a-6*v,x,a+5*v,x+16*v,a-6*v],INK,12*v);
+     line([x-16*v,a-6*v,x,a+5*v,x+16*v,a-6*v],YELLOW,5*v)
+    }
+    break
+   }
+   case 10:
+    if(d>.12)swoosh(x,y,v*.89,-dir*.625,laneColor(n.side));
+    disc(x,y,46*v,WHITE);
+    laneToken(x,y,n.side,41*v,'',.13*sin(d*4)*dir);
+    arc(x,y,32*v,-2.63,-1.91,WHITE,4*v);
+    break;
+   case 11:gateTicket(x,y,v,up,n.side);break;
+   case 12:{
+    const purple=n.tag==='purple';
+    const z=d<0?v:1;
+    if(d>0&&d<.52){
+     const [a,k]=flightPoint(st,n,dir,d+.05);
+     swoosh(x,y,.96,atan2(a-x,y-k),purple?LILAC:GOLD)
+    }
+    disc(x,y,52*z,WHITE);
+    basketBall(x,y,.88*z,(1-d/n.lead)*3,purple);
+    if(purple&&d>.16&&d<.85&&(!p.r.hard||n===p.p)&&y>-119)actionChip(x,y-72,p.r.hard?'反拍':'半拍',WHITE,22);
+    break
+   }
+   case 13:{
+    const c=laneColor(n.side);
+    if(d>.16){
+     for(let z=.17;z<d-.135;z+=.17)dotGuide(x,STEP_Y-z*238,4,c);
+     seg(x,y-46*v,x,y-73*v,WHITE,7*v);
+     for(let k of [-1,1])seg(x+17*k*v,y-44*v,x+17*k*v,y-55*v,c,6*v)
+    }
+    disc(x,y,44*v,WHITE,WHITE,5*v);
+    laneToken(x,y,n.side,40*v);break
+   }
+   case 16:
+    if(d>0)airDash(x-36*v,y,1.22*v,WHITE,.27);
+    starShadow(x,y,51*v,2*b,YELLOW);
+    break;
+   case 17:{
+    const c=laneColor(n.side);
+    place(x,y,v);
+    box(-44,-31,88,65,12,c,INK,6);
+    for(let k of [-1,1])for(let t of [-1,1])disc(33*k,t*20,3.6,INK);
+    laneToken(0,-1,n.side,29);
+    pop();
+    break
+   }
+   case 18:orbitStar(p,n,d,x,y,v,up);break;
+   case 19:
+    if(n.tag==='rest'){
+     thundercloud(x,y,.55*v);crossMark(x,y,1.02*v)
+    }else{
+     const c=laneColor(n.side);
+     if(d>.2&&!prefs.reduced)swoosh(x,y,.84*v,0,c);
+     bolt(x,y,47*v,c,WHITE,-.08*dir,13*v);
+     bolt(x,y,47*v,c,INK,-.08*dir,5*v);
+     if(n.side===3){
+      disc(x+dir*52*v,y,27*v,YELLOW,INK,4*v);
+      head('合',x+dir*52*v,y-v,32*v,INK,42*v)
+     }
+    }
+    break;
+   case 14:case 20:
+    if(n.tag==='rest')crossMark(x,y,v*1.3);
+    else if(up)pressMedal(x,y,v,true);
+    else{
+     laneToken(x,y,n.side,v*(st===14?44:41),n.len?'按':'');
+     if(st===14&&n.len)arrowMark(x+dir*64*v,y,.91*v,n.side,laneColor(n.side))
+    }
+    break
+  }
+ })
+}
+
+
+// perfect
+// Only a real, top-grade judgement can trigger this layer. Its lifetime is
+// measured in seconds, independent of track BPM and the practice rate.
+function perfectMoment(p){
+ const {r}=p,z=r.tip;
+ if(!z||z.q!==3||!z.n||z.n.stage!==p.st||p.demo)return null;
+ const age=max(0,(p.b-z.b)*r.spb);
+ const bonus=r.S.chain>0&&r.S.chain%10===0;
+ const life=bonus?.56:.46;
+ if(age>=life)return null;
+ const prev=r.fx[r.fx.length-2];
+ const quick=prev?.q===3&&(z.b-prev.b)*r.spb<.31;
+ return {z,age,life,bonus,quick}
+}
+// Localised sparks belong to the prop, not the entire screen. The empty
+// centre leaves the key image and the next incoming note legible.
+function hitSparks(x,y,age,wide,up,hard,bonus){
+ const span=hard?.195:.265;
+ if(age>=span||prefs.reduced)return;
+ const a=age/span,u=ease(a),fade=1-smooth((a-.19)/.81);
+ const col=up?MINT:YELLOW;
+ const reach=wide?111:61,squash=wide?.56:1;
+ alpha(fade);place(x,y,hard?.92:1);
+ for(let k=0;k<8;k++){
+  const theta=TAU*(k+.49)/8;
+  const dx=cos(theta),dy=sin(theta)*squash;
+  const r=reach+9+u*(k%2?52:33),px=dx*r,py=dy*r;
+  if(k%2===0){
+   const m=bonus?27:21;
+   star(px+2,py+3,m*fade,INK,INK,3,k*.42+u*.51);
+   star(px,py,m*fade,k%4?col:WHITE,INK,3,k*.42+u*.51);
+   if(bonus)flash(px+16*dx,py+16*dy,13*fade,WHITE,INK,3)
+  }else{
+   const edge=r+10+24*(1-a);
+   seg(px,py,dx*edge,dy*edge,INK,11);
+   seg(px,py,dx*edge,dy*edge,col,5.6)
+  }
+ }
+ pop();pop()
+}
+// The badge moves a short way out from the impact towards a quiet patch
+// of the illustration. It never comes down the lane as a second cue.
+function rewardSpot(st,dir){
+ switch(st){
+  case 1:return [0,134];
+  case 2:return [-21,105];
+  case 3:return [0,37];
+  case 4:return [-46,93];
+  case 5:return [0,136];
+  case 6:return [-139,143];
+  case 7:return [74,146];
+  case 8:return [0,148];
+  case 9:return [0,122];
+  case 10:return [0,143];
+  case 11:return [dir*269,144];
+  case 12:return [-67,143];
+  case 13:return [-23,-28];
+  case 14:return [0,114];
+  case 15:return [0,136];
+  case 16:return [247,141];
+  case 17:return [0,111];
+  case 18:return [0,73];
+  case 19:return [0,134];
+  case 20:return [0,144]
+ }
+}
+function perfectStamp(moment,x,y,hard){
+ const {age,life,bonus,quick}=moment;
+ const quiet=prefs.reduced,fast=quick||hard;
+ const rise=quiet?1:ease(age/(fast?.071:.12));
+ const fade=1-smooth((age-life+.112)/.112);
+ const kickIn=quiet?0:jump(age,fast?.133:.191);
+ const push=fast?.095:.20;
+ const size=(bonus?1.1:1)*(quiet?1:lerp(fast?.91:.78,1,rise)+push*kickIn);
+ const lift=quiet?0:lerp(8,-4,rise)-(1-fade)*12;
+ alpha(fade);place(x,y+lift,size,-.064,size*(1+kickIn*.072));
+ // Cut paper type, white vinyl keyline and a warm embossed lower edge.
+ const fill=grad(0,-35,0,37,'#fffcca',YELLOW,'#ffad12');
+ g.transform(1,0,-.088,1,0,0);
+ const stamp=(dx,dy,c,l,edge)=>type('完美!',dx,dy,79,c,{stroke:edge,sw:l,bold:2.3,fit:215});
+ stamp(2,6,INK,25,WHITE);
+ stamp(3,6,INK,18,INK);
+ stamp(0,-1,GOLD,17,INK);
+ stamp(0,3,bonus?ROSE:TANG,3,bonus?ROSE:TANG);
+ stamp(0,-3,fill,2.2,fill);
+ if(!quiet){
+  const sparkle=jump(age,life);
+  starShadow(-119-sparkle*7,-7,23+3*sparkle,-.37+.44*sparkle,bonus?PINK:YELLOW);
+  flash(115+sparkle*7,-23,22+sparkle*4,WHITE,INK,4,.12);
+  star(115,16,12+4*sparkle,bonus?PINK:YELLOW,INK,3,.29);
+  if(bonus)for(let dir of [-1,1]){
+   flash(dir*152,5,13+sparkle*6,WHITE,INK,3,.13);
+   star(dir*93,-49-sparkle*8,16,YELLOW,INK,4,dir*.46)
+  }
+ }
+ pop();pop()
+}
+function perfectReward(p){
+ const m=perfectMoment(p);
+ if(!m)return;
+ const {z,age,bonus}=m,st=p.st,n=z.n,up=z.part==='r';
+ const dir=signedLane(n),hard=p.r.hard;
+ const impact=side=>{
+  let pt;
+  if(st===2)pt=[-283,103];
+  else if(st===6)pt=[SURF.x,SURF.y];
+  else if(st===15)pt=[336*side,108];
+  else pt=flightPoint(st,n,side,0,up);
+  hitSparks(pt[0],pt[1],age,st===1||st===2,up,hard,bonus)
+ };
+ if(n.side===3&&st!==15){impact(-1);impact(1)}
+ else impact(dir);
+ const [x,y]=rewardSpot(st,dir);
+ perfectStamp(m,x,y,hard)
+}
+function comboPunch(p){
+ const m=perfectMoment(p);
+ return !m||prefs.reduced?0:jump(m.age,m.quick?.146:.25)
 }
 
 
@@ -2714,10 +3156,13 @@ stage(1,p=>{
  let {b,cues,dist,u,elapsed,state}=p;
  for(let i of [-1,1]){
   let sd=i<0?1:2,age=b-(cues.filter(c=>c.at<=b&&c.side===sd).at(-1)?.at??-20),soon=cues.find(c=>c.at>b&&c.side===sd);
-  let h=kick(age,.46),dt=(soon?.at??99)-b;
-  shade(376*i,139,143,26);drummer(376*i,-31,.64,b+i*.07,i<0?'mush':'leaf',i<0?MINT:SKY,h>.15?'happy':'',{a:-i*.062,hit:h,arms:[h,.27+u*.03],side:0,look:-i*.57});
+  const emit=p.ns.find(n=>n.from===sd&&n.at>=p.r.begin&&n.at<=b+1&&n.at>b+.69);
+  const launch=emit?kick(b+1-emit.at,.3):0;
+  let h=max(kick(age,.46),.72*launch),dt=(soon?.at??99)-b;
+  shade(376*i,139,143,26);drummer(376*i,-31,.64,b+i*.07,i<0?'mush':'leaf',i<0?MINT:SKY,h>.15?'happy':'',{a:-i*.062,hit:h,arms:i<0?[.27+u*.03,h]:[h,.27+u*.03],side:i<0?1:0,look:-i*.57});
+  if(launch>0&&!prefs.reduced)oval(376*i,15,89-33*launch,24-10*launch,null,WHITE,8*launch);
   if(dt<1)glints(i*417,-158,22*(1+.1*u),INK,-1.52);
-  if(age<.65)sticker('咚',i*280,-105-61*ease(age/.72),43*(1-.18*age),WHITE,86,9)
+  if(age<.65)sticker('咚',i*478,-85-53*ease(age/.72),43*(1-.22*age),WHITE,85,8)
  }
  shade(0,200,229,34);
  let hit=kick(elapsed,.48),side=(p.prev?.i||0)%2,next=(p.p?.i||0)%2,arms=[.27,.27];
@@ -2725,12 +3170,18 @@ stage(1,p=>{
  if(elapsed<.68)arms[side]=.28+.72*kick(elapsed,.68);
  if(p.lastBad<.46)arms=[.54,.54];
  drummer(0,-20,.86,b,'phones',RED,state,{hit,arms,side,look:(p.p?.from===1?-1:1)*clamp(dist-.36)*.32});
- if(dist<1&&dist>0)for(let j of [-1,1])glints(164*j,44,20+7*clamp(1-dist),INK,j>0?0:PI);
- if(elapsed<.75)starBurst(0,38,123,elapsed);
- if(b>=0&&b<7.75&&p.r.id===1&&!p.r.hard){
-  let q=mod(b,2),up=q>.25&&q<1.66;
-  let off=up?0:(cues.filter(n=>n.at<=b).at(-1)?.side===2?1:-1)*374;
-  actionChip(off,up?171:145,up?'你敲':'先听',up?YELLOW:WHITE,26,.03)
+ // A stable red bullseye belongs to the answering drum, even in the rests.
+ oval(0,40,46,18,'#ffb044',INK,4);
+ oval(0,40,31,11,RED,PAPER,4);
+ if(elapsed<.68)starBurst(0,40,128,elapsed);
+ const landingAge=b-(p.ns.filter(n=>n.at<=b&&n.at>=p.r.begin).at(-1)?.at??-99);
+ if(landingAge>=0&&landingAge<.26){
+  const e=1-smooth(landingAge/.26);
+  if(!prefs.reduced)for(let dir of [-1,1]){
+   const x=dir*(99+36*(1-e));
+   flash(x,9,31*e,YELLOW,INK,4)
+  }
+  if(p.r.id===1&&!p.r.hard&&b<8&&!perfectMoment(p))actionChip(0,177,'敲！',YELLOW,29)
  }
 });
 function baguette(x,y,s,a=0,smile=false,jam=false){
@@ -2830,13 +3281,6 @@ stage(3,p=>{
   umbrella(x,-42-17*k,1.15,clr,-i*.08+.02*sin(b*PI));
   // The canopy is in front, the handle runs behind the character.
   pal(x,119-u*7+6*k,.84,'duck',{state:bad?'ouch':now<.46?'happy':'',hands:[[-103,23],[105,30]],look:i*.17,a:i*.055*sin(b*PI)});
-  for(let n of list){
-   let v=1-(n.at-b)/n.lead;
-   if(v<0||v>1.66||hit(n))continue;
-   let y=-312+234*(.35*v+.65*v*v);
-   water(x+sin(v*TAU)*13,y,40,clr);
-   if(v>.17&&v<1)arrowMark(x+64,y,.56,sd)
-  }
   if(now<.85){starBurst(x,-73,95,now,clr,sd);for(let j of [-1,1])water(x+j*(27+118*now),-74-75*jump(now,.82),19*max(.04,1-now),clr)}
  }
  skyCloud(0,-157+10*sin(PI*b),.98,'#7066c1');
@@ -2880,7 +3324,7 @@ backdrop(4,({X,Y})=>{
 stage(4,p=>{
  let {b,active,next,state,u,tail,pp}=p,n=active||next,f=active?clamp((b-n.at)/n.len):0,dt=next?.at-b;
  let press=active?1:0,x=-365;
- let ry=18+60*press+u*5;
+ let ry=22+39*press;
  curve([-94,156,28,208,100,121,179,156],INK,24);curve([-94,156,28,208,100,121,179,156],'#594586',13);
  shade(x,170,193,25);shade(207,173,146);
  pal(x,-3+press*18-u*4,1.12,'bunny',{a:press*.041,look:.38,b:u,state,hands:false,sy:1-press*.12});
@@ -2898,7 +3342,8 @@ stage(4,p=>{
   balloon(180,fy,rad,col,press);
  }
  dial(406,-8,108,active?f:pp<.5?1:0,MINT,!!active);
- if(n)actionChip(395,138,active?(p.dist<=.085?'松手！':'还剩 '+ceil(n.end-b)+' 拍'):'按住 '+n.len+' 拍',active?MINT:WHITE,25);
+ if(pp<.42)starBurst(471,33,83,pp,MINT);
+ if(n)actionChip(395,138,active?(p.mark?.up&&p.mark.contact?'松手！':'还剩 '+max(.5,ceil(2*(n.end-b))*.5)+' 拍'):'按住 '+n.len+' 拍',active?MINT:WHITE,25);
  if(p.lastBad<.7)jag(182,-38,86,86,12,WHITE,INK,5)
 });
 function littleMushroom(x,y,s,c,lit,wrong=false){
@@ -2907,7 +3352,7 @@ function littleMushroom(x,y,s,c,lit,wrong=false){
  path('M-65 2C-64 -74 57 -84 66 2Q33 24 -65 2Z',c,INK,5);
  disc(-26,-22,10,WHITE);disc(10,-35,11,WHITE);disc(37,-14,6,WHITE);
  if(wrong)crossMark(0,-16,.76);
- if(lit)musicSign(0,-83,29,YELLOW,.25,false,INK,4);pop()
+ pop()
 }
 backdrop(5,({X,Y})=>{
  rect(-X,-Y,X*2,Y*2,'#b3ef95');
@@ -2924,27 +3369,33 @@ backdrop(5,({X,Y})=>{
  for(let x of [-571,588]){flower(x,134,29);flower(x-41,151,18,RIGHT,WHITE)}
 });
 stage(5,p=>{
- let {b,cues,ns,u,local,state,age}=p,repeat=local>=4;
+ const {b,cues,ns,u,local,state,age}=p,repeat=b>=p.r.begin&&local>=4,offset=floor(b/8)*8;
+ const turn=b>=p.r.begin&&local>=3;
  for(let k=0;k<4;k++){
   let x=(k-1.5)*148;
-  let curr=cues.filter(n=>floor(n.at)===floor(b/8)*8+k&&n.at<=b).at(-1);
-  let hj=repeat?ns.filter(n=>floor(n.slot/2)===k&&floor(n.at/8)===floor(b/8)&&age(n)>=0&&age(n)<.75).at(-1):null;
-  let v=repeat?(hj?age(hj):99):curr?b-curr.at:99;
-  let hit=v>=0&&v<.63;
-  shade(x,149,66,12);littleMushroom(x,58-jump(v,.66)*54,1+kick(v)*.12,[RED,SKY,YELLOW,PINK][k],hit,hj?.h<0);
-  if(hit)starBurst(x,29,63,v,PAPER)
+  const curr=cues.filter(n=>floor(n.at)===offset+k&&n.at<=b).at(-1);
+  const last=ns.filter(n=>floor(n.slot/2)===k&&floor(n.at/8)===floor(b/8)&&age(n)>=0&&age(n)<.74).at(-1);
+  const v=repeat?last?age(last):99:curr?b-curr.at:99;
+  const lit=v>=0&&v<.63,wrong=repeat&&last?.h<0;
+  const y=58-jump(v,.62)*(repeat?24:48);
+  shade(x,149,66,12);
+  littleMushroom(x,y,1+kick(v)*.11,[RED,SKY,YELLOW,PINK][k],lit&&!wrong,wrong);
+  if(lit&&!wrong){
+   if(!repeat){
+    const ny=y-109-24*ease(v/.63);
+    alpha(1-smooth((v-.39)/.25));
+    musicSign(x,ny,43,WHITE,.18+.15*v,true,INK,5);pop()
+   }
+   starBurst(x,19,repeat?92:64,v,repeat?YELLOW:PAPER)
+  }
  }
- let fly=sin(PI*b);
+ const fly=sin(PI*b);
  dance(-460,51,.89,'mush',b,{look:.57,hop:repeat?6:19,state:!repeat&&u>.32?'happy':''});
  dance(456,52,.89,'phones',b,{look:-.53,state,hop:repeat?15:6});
- actionChip(repeat||local>=3?432:-434,-135,repeat?'轮到你':local>=3?'准备接':'先听我',repeat?YELLOW:WHITE,32,fly*.04);
- panel(-295,-177,590,87,38,INK,5,5);
- for(let i=0;i<8;i++){
-  let x=(i-3.5)*69.7,model=cues.find(n=>n.at===floor(b/8)*8+i*.5);
-  let seen=!!model&&local>=i*.5,lit=mod(local,4)>=i*.5&&mod(local,4)<i*.5+.5;
-  disc(x,-133,i%2?13:21,seen?YELLOW:lit?'#8576a2':'#514467');
-  if(seen)star(x,-133,i%2?10:17,INK,null);
-  if(lit)disc(x,-133,30,null,repeat?MINT:WHITE,4.4)
+ actionChip(turn?434:-434,-135,repeat?'轮到你':turn?'准备接':'先听我',repeat?YELLOW:WHITE,32,fly*.04);
+ if(!repeat&&!turn&&b>=p.r.begin){
+  // White sound waves are the teacher's call. Only golden notes are playable.
+  for(let j=0;j<2;j++)arc(-425,7,72+20*j+10*u,-.5,.3,PAPER,7)
  }
 });
 
@@ -3111,21 +3562,16 @@ stage(7,p=>{
  const {b,all,hit,age,state,elapsed}=p;
  shade(-339,174,148);pal(-353,-29,1.19,'straw',{look:.66,state,a:sin(b*PI)*.03,hands:false});
  camera(-307,88+kick(elapsed,.43)*13,1.15,kick(elapsed,.32));paw(-429,82,31);paw(-183,82,31);
- const x=199;
- let curr=all.find(n=>n.at-b>=-.19),d=curr?curr.at-b:5;
- if(curr&&d<1.69){
-  let a=clamp(d,0,1.45)/1.45,k=curr.tag==='rest';
-  let px=x+489*a-(d<0?350*(-d):0);
-  let py=19-96*sin(a*PI);
-  shade(px,154,116);
-  if(k)urchin(px,py-16,1.2,b);else crab(px,py,1.29,p.u,p.elapsed<.4);
-  if(d>.12)actionChip(x,-202,k?'别拍':'对准黄圈',k?RIGHT:WHITE,26)
+ const x=90,y=31,n=p.mark?.n,stop=n?.tag==='rest',d=p.mark?.d??4;
+ const pad=clamp(d)*38;
+ viewFinder(x,y,302+pad*2,232+pad,stop?RED:YELLOW,10);
+ if(d<1.3&&d>-.06){
+  actionChip(x,-162,stop?'别拍':'入圈拍照',stop?RIGHT:WHITE,27);
+  disc(x,y,12,stop?RED:YELLOW,INK,4)
  }
- let pad=clamp(d)*78;
- viewFinder(x,18,355+pad*2,262+pad, curr?.tag==='rest'?RED:YELLOW,10);
  if(elapsed<.49){
-  if(!prefs.reduced){alpha(kick(elapsed,.42)*.64);box(x-180,-112,360,264,18,WHITE);pop()}
-  starBurst(x,18,169,elapsed,YELLOW);
+  if(!prefs.reduced){alpha(kick(elapsed,.38)*.53);box(x-150,y-113,300,226,18,WHITE);pop()}
+  starBurst(x,y,141,elapsed,YELLOW);
   glints(-298,-36,42,WHITE,-.77)
  }
 });
@@ -3133,7 +3579,9 @@ function envelope(x,y,s,sd=1,a=0,c=WHITE){
  place(x,y,s,a);panel(-73,-46,146,92,7,c,5,5);
  line([-66,40,-6,-3,64,40],INK,4);
  path('M-71 -42L0 11L71 -42Z',PAPER,INK,5);
- laneToken(35,0,sd,33);pop()
+ if(sd)laneToken(35,0,sd,33);
+ else{disc(0,0,31,MINT,INK,5);line([-14,0,-4,11,15,-10],INK,8)}
+ pop()
 }
 function ship(x,y,s,sd,b,open=0){
  let c=laneColor(sd);
@@ -3162,15 +3610,14 @@ stage(8,(p,{X,Y})=>{
  waveFill(-X,167,2*X,Y+100,110,21,'#277cd2',INK,5,b*46);
  for(let i of [-1,1]){seg(i*199,101,i*199,251,INK,33);seg(i*199,101,i*199,251,'#ce7550',22);oval(i*199,99,18,9,WHITE,INK,4)}
  pill(0,115,362,96,INK,INK,6);pill(0,110,359,89,'#ffbe59',INK,6);pill(0,97,295,21,INK);
+ // Stamped envelopes leave smaller, with a tick instead of another input arrow.
  for(let n of ns){
-  let d=n.at-b,v=clamp(1-d/n.lead),z=age(n),dest=signedLane(n),from=n.from===1?-1:1;
-  if(d>n.lead||d< -1)continue;
-  let x=from*610*(1-v*v),y=90-198*sin(v*PI)-57*(1-v);
-  if(hit(n)){
-   let q=clamp(z/.53);if(q>=1)continue;x=405*dest*q;y=90-196*sin(PI*q)-26*q;
-   airDash(x-dest*84,y,.88,WHITE,dest===-1?PI:0)
-  }else if(d<0)y-=d*310;
-  envelope(x,y,.82+v*.13,n.side,from*(1-v)*.48-.07)
+  if(!hit(n)||b<=n.at+.068)continue;
+  const z=clamp((b-n.at-.068)/.47);
+  if(z>=1)continue;
+  const dir=signedLane(n),x=405*dir*z,y=91-148*sin(PI*z)-27*z;
+  airDash(x-dir*61,y,.6,WHITE,dir===-1?PI:0);
+  envelope(x,y,.59-z*.16,0,dir*.11,MILK)
  }
 });
 function bowl(x,y,s){
@@ -3213,8 +3660,8 @@ stage(9,p=>{
  octo(420,15+sin(PI*b)*10,.98,b);shade(402,135,116);
  dance(-355,10,1.21,'chef',b,{state,look:.55,hop:3,hands:[[-103,50],null]});
  shade(0,197,163);bowl(0,71,1.01);
- let v=active?smooth((b-active.at)/active.len):0;
- let y=active?7-179*v:pp<.5?-166+346*pp:-16;
+ let v=active?clamp((b-active.at)/active.len):0;
+ let y=active?-12-145*v:pp<.5?-157+290*pp:-12;
  if(active||pp<.5){
   for(let j=-3;j<=3;j++){
    let x=j*12;curve([x,y,x+sin(PI*b+j*.37)*39,y*.27,x-14,13,x,59],INK,10);
@@ -3223,15 +3670,10 @@ stage(9,p=>{
  }
  for(let i of [-1,1]){seg(-222,y-65+i*18,59,y+i*6,INK,17);seg(-222,y-65+i*18,59,y+i*6,'#ffab54',8)}
  paw(-204,y-61,38);
- for(let n of ns){
-  if(n.len||b<n.pre||b-n.at>.76||p.hit(n))continue;
-  let d=n.at-b,x=336*d+6,py=34-206*Math.sin(clamp(d)*PI*.61)-65*d;
-  if(n.tag==='egg'){oval(x,py,47,38,WHITE,INK,5,d*2);disc(x,py,22,GOLD,INK,4)}
-  else{place(x,py,.94,d*5);for(let i=-1;i<2;i++)pill(i*19,i*12,21,55,LEAF,INK,4);pop()}
- }
- if(active)actionChip(170,-99,p.dist<.13?'松手！':'拉 '+max(1,ceil(active.end-b))+' 拍',p.dist<1?MINT:YELLOW,27);
- else if(p.p)actionChip(136,-125,p.p.len?'拉面':'撒料',p.p.len?YELLOW:MINT,26);
- if(pp<.77||elapsed<.77)starBurst(3,38,99,min(pp,elapsed))
+ if(active)actionChip(178,-83,p.mark?.up&&p.mark.contact?'松手！':'往上拉',MINT,25);
+ else if(p.p)actionChip(170,-69,p.p.len?'按住拉':'点撒料',p.p.len?YELLOW:WHITE,25);
+ if(pp<.66)starBurst(0,-157,103,pp,MINT);
+ if(elapsed<.66)starBurst(0,34,97,elapsed)
 });
 function shell(x,y,s,sd,hit=0,c=laneColor(sd)){
  place(x,y,s);
@@ -3260,13 +3702,6 @@ stage(10,p=>{
   let e=age(last),q=kick(e,.6);
   shade(x,158,134);shell(x,63,1.27,s,q);
   if(e<.8)starBurst(x,39,118,e,laneColor(last.side))
- }
- for(let n of ns){
-  let d=n.at-b;if(d<-.13||d>1.44||hit(n))continue;
-  for(let i of n.side===3?[-1,1]:[signedLane(n)]){
-   let v=clamp(d/1.44),x=i*(372-153*v),y=2-v*253;
-   laneToken(x,y,n.side,42,'',.21*sin(d*4)*i)
-  }
  }
  if(p.p?.side===3&&p.dist<1.36)actionChip(0,-150,'一起拍',YELLOW,32,sin(b*PI)*.06)
 });
@@ -3308,7 +3743,9 @@ function doors(x,y,side,f,on,amount){
  pill(0,-201,240,63,INK,INK,4);
  for(let i=0;i<6;i++)pill((i-2.5)*34,-201,23,22,on?(amount*6>=i?YELLOW:c):'#665b85');
  if(on)for(let i of [-1,1])glints(i*164,-175,27,c,i<0?-2.63:-.5);
- laneToken(0,-59,side,on?45:32,f>.5?'松':'',0);
+ // The ticket slot stays at the same height as the doors slide apart.
+ pill(0,38,163,42,INK,WHITE,4);pill(0,38,137,14,on?c:'#706287');
+ for(let i of [-1,1])arrowMark(i*111,38,.72,side,c);
  pop()
 }
 backdrop(11,({X,Y})=>{
@@ -3334,7 +3771,7 @@ stage(11,p=>{
   if(a<1){cat(x+i*(81+a*212),157-25*jump(a,.5),1.1,sd===1?'#ffcf69':PAPER,sin(b*PI*4));starBurst(x,24,115,a,laneColor(sd))}
  }
  shade(0,198,150);dance(0,71,1.19,'mail',b,{look:signedLane(p.p||{})*.65,state,hands:[[-103,p.p?.side===1?-20:51],[102,p.p?.side===2?-20:50]]});
- if(p.p)actionChip(0,-157,active?(p.dist<.09?'松手！':'按住 '+max(1,ceil(p.dist))+' 拍'):p.p.len+' 拍',active?MINT:WHITE,27,.025);
+ if(p.p)actionChip(0,-157,active?(p.mark?.up&&p.mark.contact?'松手！':'按住 '+max(.5,ceil(p.dist*2)*.5)+' 拍'):'长按 '+p.p.len+' 拍',active?MINT:WHITE,27,.025);
 });
 function basketBall(x,y,s,a=0,purple=false){
  place(x,y,s,a);disc(0,0,53,purple?LILAC:'#ff803c',INK,6);
@@ -3364,27 +3801,23 @@ backdrop(12,({X,Y})=>{
  oval(412,201,278,52,RED,PAPER,9);seg(-X,259,X,259,WHITE,10)
 });
 stage(12,p=>{
- let {b,ns,hit,age,elapsed,state,dist}=p,u=jump(elapsed,.94);
- shade(-295,190,137-u*33);
- let arm=elapsed<.55;
- pal(-294,68-124*u,1.02,'ball',{a:.13*sin(b*PI),state,look:.52,tint:RED,hands:[[-93,41],[106,arm?-63:9]]});
- let goalAge=elapsed-.95;basket(439,-99,1,kick(goalAge,.55));
+ const {b,ns,hit,age,elapsed,state}=p;
+ const next=ns.find(n=>n.at>=b&&n.at>=p.r.begin);
+ const free=next?smooth((next.at-b-.09)/.73):1;
+ const hop=jump(elapsed,.91)*free;
+ shade(-295,190,137-hop*33);
+ pal(-294,68-111*hop,1.02,'ball',{a:.13*sin(b*PI),state,look:.52,tint:RED,hands:[[-93,41],null]});
+ // The catch hand returns to the stationary target before every new ball,
+ // even for two throws a half-beat apart.
+ paw(-178,54-hop*175,29);
+ const goalAge=elapsed-.95;basket(439,-99,1,kick(goalAge,.55));
  for(let n of ns){
-  let d=n.at-b,v=1-d/n.lead,px,py,ageNow=age(n),purple=n.tag==='purple';
-  if(d>n.lead||d< -1.62)continue;
-  if(hit(n)){
-   let w=clamp(ageNow/.95,0,1.5);
-   px=-183+582*min(w,1);py=45-w*115-594*w*(1-w);
-   if(w>1.37)continue;
-   airDash(px-63,py+16,1,WHITE,-.22)
-  }else{
-   px=-630+452*v;
-   py=54-206*sin(PI*v)+54*(1-v);
-   if(purple)py-=67*sin(PI*v);
-   if(v>1){px=-178-99*d;py=54-d*269}
-  }
-  basketBall(px,py,.88,v*3,purple);
-  if(purple&&d>.1&&(!p.r.hard||n===p.p))actionChip(px,py-71,p.r.hard?'反拍':'半拍',WHITE,22)
+  if(!hit(n)||n.at>b-.061)continue;
+  const w=(b-n.at-.061)/.89;
+  if(w>1.37)continue;
+  const x=-178+577*min(w,1),y=54-124*w-563*w*(1-w);
+  airDash(x-53,y+16,.71,WHITE,-.22);
+  basketBall(x,y,.66-.15*min(w,1),w*3,n.tag==='purple')
  }
  if(goalAge>0&&goalAge<.84)starBurst(400,-65,127,goalAge,YELLOW)
 });
@@ -3418,29 +3851,33 @@ backdrop(13,({X,Y})=>{
  seg(-X,110,X,110,PINK,10);
 });
 stage(13,(p,{X,Y})=>{
- let {b,u,state,ns,age,local}=p,player=local>=4,offset=floor(b/8)*8;
+ const {b,u,state,ns,age,local}=p,player=b>=p.r.begin&&local>=4,ready=b>=p.r.begin&&local>=3;
  ledFloor(X,Y,b,'#4a47ad','#a346b1');
  for(let i of [-1,1]){
-  let active=i===1?player:!player,x=326*i,model=i===-1;
-  let n=model?p.cues.filter(k=>k.at<=b).at(-1):ns.filter(k=>p.hit(k)).at(-1);
-  let gap=n?model?b-n.at:age(n):55,d=n?signedLane(n):0,q=kick(gap,.74);
-  let col=d===1?RIGHT:LEFT;
-  poly([i*128,-428,x-222,186,x+214,186],active?'#fff9c34f':'#e5cbff26');
-  oval(x,174,206,46,active?YELLOW:'#ad84ff',INK,6);
-  oval(x,171,184,32,active?PINK:'#8767d9',INK,5);
-  shade(x+d*q*51,165,96,21);
-  pal(x+d*q*76,60-48*q,1.04,model?'phones':'bunny',{tint:MINT,a:d*q*.3+.057*sin(b*PI),look:d*q,state:model?q>.19?'happy':'':state,hands:[[-104,38-(d<0?q*109:0)],[104,38-(d>0?q*109:0)]]});
-  if(q>.04){laneToken(x+139*d,-65,d<0?1:2,39);starBurst(x+d*138,71,86,gap,col)}
-  actionChip(x,-173,model?(player?'示范结束':'看我跳'):(player?'跟箭头':local>=3?'反过来':'准备好'),active?YELLOW:WHITE,29,.035*i)
+  const model=i===-1,active=model?!player:player,x=STEP_X*i;
+  const n=model?p.cues.filter(k=>k.at<=b).at(-1):ns.filter(k=>p.hit(k)).at(-1);
+  const gap=n?model?b-n.at:age(n):55,d=n?signedLane(n):0,q=kick(gap,.71);
+  const col=d===1?RIGHT:LEFT;
+  poly([i*126,-428,x-218,186,x+218,186],active?'#fff9c34f':'#e5cbff26');
+  oval(x,167,231,43,active?YELLOW:'#ad84ff',INK,6);
+  oval(x,166,208,33,active?PINK:'#8767d9',INK,5);
+  shade(x+d*q*42,158,96,21);
+  pal(x+d*q*57,51-45*q,1.02,model?'phones':'bunny',{tint:MINT,a:d*q*.28+.057*sin(b*PI),look:d*q,state:model?q>.19?'happy':'':state,hands:[[-104,34-(d<0?q*108:0)],[104,34-(d>0?q*108:0)]]});
+  for(let foot of [-1,1]){
+   const px=x+foot*STEP_GAP,py=STEP_Y,on=foot===d&&q>.07;
+   const c=foot<0?LEFT:RIGHT;
+   disc(px,py+6,48,INK,INK,5);
+   disc(px,py,46,on?col:INK,on?WHITE:active||!model&&ready?c:'#9182ad',6);
+   arrowMark(px,py,1.11,foot<0?1:2,on?INK:active||!model&&ready?c:'#9182ad');
+   if(on)starBurst(px,py,81,gap,c)
+  }
+  if(model&&q>.04)laneToken(x+123*d,-61,d<0?1:2,38);
+  actionChip(x,-169,model?(player?'示范结束':'看我跳'):(player?'轮到你':ready?'准备接':'反着跳'),active?YELLOW:WHITE,28,.027*i)
  }
  discoBall(0,-143,.69,b);
  line([0,-76,0,170],INK,12);seg(0,-72,0,168,MINT,5);
- pill(0,20,183,94,INK,WHITE,4);arrowMark(-42,20,1.03,1,RIGHT);arrowMark(42,20,1.03,2,LEFT);
- for(let i=0;i<8;i++){
-  let n=ns.find(n=>n.at===offset+4+i*.5);if(!n||b<offset+i*.5)continue;
-  let x=(i-3.5)*53,y=181;
-  laneToken(x,y,player||local>=3?n.side:n.model,21)
- }
+ pill(0,17,133,78,INK,WHITE,4);
+ arrowMark(-30,17,.77,1,LEFT);arrowMark(30,17,.77,2,RIGHT)
 });
 
 function record(x,y,r,c,angle=0,label=''){
@@ -3480,22 +3917,6 @@ stage(14,p=>{
   let px=x-i*(92-57*q-17*sin(b*PI)),py=29+q*56+(held?45:0);
   paw(px,py,39,-i*.3,6);
   if(d<.6)starBurst(x,102,107,d,c);
-  // Each arrow now actually lands at the record centre, including fast pairs.
-  for(let item of ns){
-   if(item.side!==s)continue;
-   const up=active===item&&(b-item.at)>.16,at=up?item.end:item.at,d=at-b;
-   if(d>1.52||d<-.19||!up&&p.hit(item))continue;
-   const yy=103-min(1.6,d)*196;
-   if(up&&d>1.22)continue;
-   if(!up&&item.len&&d>.08){
-    const top=max(-180,yy-item.len*196);
-    if(top<yy){seg(x,yy,x,top,INK,27);seg(x,yy,x,top,c,16)}
-   }
-   const label=up?'松':item.len?'按':'';
-   if(up){disc(x,yy,41,MINT,INK,6);head('松',x,yy-2,40,INK,65)}
-   else laneToken(x,yy,s,42,label);
-   if(item.len&&!up)arrowMark(x+65*i,yy,1.05,s,c);
-  }
  }
  panel(-59,8,118,195,14,INK,4,3);
  for(let j=0;j<4;j++){
@@ -3602,10 +4023,9 @@ backdrop(16,bg=>{
 stage(16,p=>{
  let {b,ns,state,dist,hit,elapsed,u}=p;
  for(let n of ns){
-  let d=n.at-b;if(d>2.03||d<-.87||hit(n))continue;
-  let x=-422+(2-d)*382.5,y=29-45*clamp(d*.5)-93*sin(PI*(2-d)*.5);
-  if(d<0){x=343-163*d;y=29-232*d}
-  if(d>.57){airDash(x-47,y,1.4,WHITE);starShadow(x,y,52,2*b,YELLOW)}
+  let d=n.at-b;if(d>2||d<1.34||hit(n))continue;
+  let [x,y]=flightPoint(16,n,0,d);
+  airDash(x-47,y,1.4,WHITE);starShadow(x,y,51,2*b,YELLOW)
  }
  let r=1+.049*sin(b*PI);
  place(-26,-13,r,.18*sin(b*PI*.3));
@@ -3624,12 +4044,7 @@ stage(16,p=>{
  else musicSign(-27,-14,51,LILAC,b*.07,true);
  dance(-454,24,.91,'wizard',b,{look:.7,hop:8});
  dance(431,38,.94,'phones',b,{look:-.61,state,hop:11,tint:VIOLET,hands:[[-108,15],[-47,77]]});
- for(let n of ns){
-  let d=n.at-b;if(d>.57||d<-.45||hit(n))continue;
-  const x=343-(d>=0?382.5:163)*d,y=d>=0?29-22.5*d-93*sin(PI*(2-d)*.5):29-232*d;
-  if(d<.48){airDash(x-47,y,1,WHITE);starShadow(x,y,47,2*b,YELLOW)}
- }
- if(elapsed<.69){starShadow(369,36-elapsed*69,50,-.4);starBurst(364,38,115,elapsed)}
+ if(elapsed<.69)starBurst(343,29,115,elapsed)
 });
 function cog(x,y,r,rot,c,center){
  place(x,y,r/100,rot);
@@ -3668,16 +4083,17 @@ stage(17,(p,{X})=>{
  panel(-127,58,254,97,19,'#68688d',6,7);pill(0,107,185,60,INK);
  for(let j=0;j<5;j++)disc((j-2)*31,107,10,b*2%5>=j?MINT:INK2);
  for(let i of [-1,1]){
-  let sd=i<0?1:2,c=laneColor(sd),x=301*i;
+  let sd=i<0?1:2,c=laneColor(sd),x=263*i;
   let list=ns.filter(n=>n.side===sd||n.side===3),last=list.filter(n=>hit(n)).at(-1);
   let e=age(last),q=kick(e,.66);
-  box(x-87,79,174,49,13,INK,WHITE,4);
-  for(let n of list){
-   let d=n.at-b;if(d>1.64||d<-.36||hit(n))continue;
-   let px=x+d*340*i,py=56;
-   panel(px-46,py-30,92,62,9,laneColor(n.side),5,6);seg(px-16,py-28,px-16,py+27,'#ffffff6b',5);
-   laneToken(px,py-3,n.side,25)
+  place(x,54,i,0,1);
+  pill(135,0,382,92,'#3f4169',INK,6);
+  for(let k=0;k<7;k++){
+   const a=26+k*43-mod(b*212,43);
+   seg(a,0,a+23,0,'#737699',8)
   }
+  box(-85,25,171,49,13,INK,WHITE,4);
+  pop();
   let h=-147+88*q;
   hammer(x,h,.98,i,.12*(1-q)*sin(b*PI),c);paw(x,h-51,33,-i*.18);
   if(e<.63){thwack(x,36,.82*q+.4,.03*i);starBurst(x,47,111,e,c)}
@@ -3699,21 +4115,11 @@ stage(18,p=>{
   disc(0,-164,34,INK,WHITE,6);star(0,-164,25,YELLOW,INK,4)
  }
  pal(0,5-u*6,.88,'pilot',{a:.15*sin(PI*b),look:sin(angle+HALF),state,hands:[[-110,23],[106,32]]});
- if(active||pp<.68){
-  let d=active?0:pp,ax=320*cos(angle)+d*843,ay=164*sin(angle)-d*105;
-  starShadow(ax,ay,43,b*1.55,MINT);
-  if(!active)starBurst(ax,ay,78,pp,YELLOW)
+ if(!active&&pp<.65&&p.tail&&b>p.tail.end+.054){
+  const dt=b-p.tail.end-.054,ax=320*dt*2.63,ay=-164-dt*106;
+  starShadow(ax,ay,47,b*1.55,MINT);starBurst(ax,ay,78,pp,YELLOW)
  }
  pop();
- for(let n of ns){
-  if(hit(n)||n.at-b>1.56||n.at-b<-.56)continue;
-  let d=n.at-b;
-  if(n.len){let px=-29-267*d;starShadow(px,-160+77*d,39+.35*u,.23+b,MINT)}
-  else{
-   let px=334+d*220,py=-37-sin(d*PI)*92;
-   starShadow(px,py,43,.35+b,YELLOW);
-  }
- }
  if(p.p||active){
   let a=active?(p.dist<.09?'松手！':'绕完再松'):p.p?.len?'按住绕行':'点星星';
   actionChip(-374,42,a,active?MINT:YELLOW,25,-.05)
@@ -3748,13 +4154,7 @@ stage(19,p=>{
    line([x,-180,x+43*i,-113,x-14*i,-23,x+25*i,36,x,113],INK,24);
    line([x,-180,x+43*i,-113,x-14*i,-23,x+25*i,36,x,113],c,14)
   }
-  pill(x,145,183,59,c,INK,7);pill(x,131,162,44,INK,INK,5);arrowMark(x,132,.74,sd,c);
-  for(let n of all){
-   let d=n.at-b;if(d>1.42||d<-.25||hit(n)||n.side&&n.side!==sd&&n.side!==3)continue;
-   let py=108-187*d;
-   if(n.tag==='rest'){thundercloud(x,py,.6);crossMark(x+59,py,.72)}
-   else {bolt(x,py,51,laneColor(n.side),INK,-.15*i,6);if(n.side===3)star(x+40,py-16,21,WHITE,INK,3)}
-  }
+  pill(x,123,183,59,c,INK,7);pill(x,110,162,44,INK,INK,5);arrowMark(x,110,.74,sd,c);
   if(e<.61)starBurst(x,104,128,e,c)
  }
  shade(0,159,195);
@@ -3832,14 +4232,8 @@ stage(20,(p,{X,Y})=>{
   paw(xx,yy,28);
   if(e<.62)starBurst(x,58,117,e,c);
   if(q>.45)thwack(x,73,.62,0,hold?MINT:YELLOW);
-  for(let n of all){
-   let d=n.at-b;if(hit(n)||d>1.32||d<-.24||n.side&&n.side!==3&&n.side!==side)continue;
-   let xx=x+56*i*d,yy=55-205*d;
-   if(n.tag==='rest')crossMark(xx,yy,1.27);
-   else laneToken(xx,yy,n.side,38,n.len?'按':'');
-  }
  }
- if(hold)actionChip(0,1,p.dist<.09?'松手！':'合拍按住',MINT,25);
+ if(hold&&!perfectMoment(p))actionChip(0,176,p.mark?.up&&p.mark.contact?'松手！':'合拍按住',MINT,25);
  if(ended)starBurst(0,7,263,p.pp,WHITE,1,27);
  if(!prefs.reduced)for(let j=0;j<(ended?86:32);j++){
   let a=rnd(j+3),beyond=rnd(j+60),x=lerp(-X,X,a),y=mod(beyond*781+b*48,777)-368;
@@ -4472,7 +4866,7 @@ function currentPrompt(p,brief=false){
  const q=p.mark;
  if(q?.focus&&q.contact)return cueInstruction(p);
  if(L.echo&&local<3)return st===13?'先看示范，别按':'先听四拍';
- if(L.echo&&local<4)return st===13?'准备反着跳':'轮到你，准备接';
+ if(L.echo&&local<4)return st===13?'看右边，箭头已反向':'等金音符落到蘑菇帽';
  let instruction=cueInstruction(p);
  if(instruction)return instruction;
  if(st===6&&q)return '看板头的黄圈';
@@ -4486,7 +4880,7 @@ function currentPrompt(p,brief=false){
  if(p.rests.some(n=>n.at-b>-.25&&n.at-b<min(dist,1.06)))return '停一拍，别按';
  if(p.p?.side===3&&dist<1.2)return count?'按住合拍键':'双手一起拍';
  if(st===20)return '谢幕合奏，跟着聚光灯敲';
- if(st===1)return r.hard?'音符先听，圆点接鼓':'先听同伴敲';
+ if(st===1)return r.hard?'看中间红鼓':'先听同伴敲';
  if(st===2&&p.p?.tag==='high')return '高抛  ·  看盘子上的黄圈';
  if(st===9&&p.p&&!p.p.len)return '跟着点按撒料';
  if(st===16)return '发射两拍后接住';
@@ -4616,7 +5010,7 @@ function topScore(p,w,h,port){
  orb('pause','暂停',right,y,radius,'pause',pauseGame);
  const sx=right-radius-22;
  pill(sx-108,y,216,64,INK,WHITE,3.7);
- star(sx-185,y,19,(S.chain?YELLOW:'#b9a4c9'),null,0,bop(p.b));
+ star(sx-185,y,19+7*comboPunch(p),(S.chain?YELLOW:'#b9a4c9'),null,0,bop(p.b)+comboPunch(p)*.37);
  num(String(S.points).padStart(6,'0'),sx-20,y,36,WHITE,146,'right');
  if(!port){
   let room=min(w-2*len-155,w-824,519);
@@ -4645,10 +5039,19 @@ function bop(b){return -.15+sin(b*PI)*.12}
 function resultFlag(p,x,y,s=1,always=false){
  let info=callResult(p),q=p.r.S;
  place(x,y,s);
+ if(info?.z.q===3){
+  const punch=comboPunch(p),bonus=q.chain>0&&q.chain%10===0;
+  const n=String(q.chain);
+  place(0,0,1+punch*.115,-.045);
+  starShadow(-66,-13,22+4*punch,-.16+punch*.37,bonus?PINK:YELLOW);
+  sticker(n,18,-14,n.length>=3?59:69,YELLOW,111,13,INK,true);
+  pill(0,39,154,40,bonus?YELLOW:INK,bonus?INK:WHITE,3.3);
+  head('连击',0,38,24,bonus?INK:WHITE,104);
+  pop();pop();return
+ }
  if(info){
   let v=kick(info.age,.26);place(0,-14,1+(prefs.reduced?0:v*.19),-.082);
   sticker(info.str,0,-2,49,info.c,196,11);
-  if(info.z.q===3){star(-99,-7,15,WHITE,INK,3,.34);flash(85,-23,16,YELLOW,INK,3)}
   pop()
  }else if(always){
   type('跟着拍子',0,-22,29,WHITE,{stroke:INK,sw:8})
@@ -4751,8 +5154,14 @@ function portraitDeck(p,w,h,ry){
  let info=callResult(p),text=info?.str||(r.b<r.begin?'准备':'跟着拍子');
  place(cx,mid,1,-.046);
  let accent=info?.c||WHITE;
- sticker(text,0,-31*f,clamp(64*f,44,78)+(prefs.reduced?0:9*kick(info?.age??1,.22)),accent,355,13,INK);
- pill(0,58*f,248,55*f,INK,WHITE,3.5);num(r.S.chain,-15,58*f,38*f,YELLOW,99,'right');head('连击',50,58*f,29*f,WHITE);
+ if(info?.z.q===3){
+  const punch=comboPunch(p);
+  sticker(String(r.S.chain),0,-28*f,clamp(85*f,52,103)+14*punch,YELLOW,250,15,INK,true);
+  pill(0,57*f,176,47*f,INK,WHITE,3.5);head('连击',0,56*f,29*f,WHITE)
+ }else{
+  sticker(text,0,-31*f,clamp(64*f,44,78)+(prefs.reduced?0:9*kick(info?.age??1,.22)),accent,355,13,INK);
+  pill(0,58*f,248,55*f,INK,WHITE,3.5);num(r.S.chain,-15,58*f,38*f,YELLOW,99,'right');head('连击',50,58*f,29*f,WHITE)
+ }
  pop();pop()
 }
 function pathDeck(w,h,top){
@@ -4763,7 +5172,7 @@ function pathDeck(w,h,top){
 }
 function feedbackBar(p,w,h,port,extra=0){
  const r=p.r;
- let meter=prefs.rail,ph=port?clamp(h*.092,92,161):81;
+ let meter=showRail(),ph=port?clamp(h*.092,92,161):81;
  let ky=h-(port?max(ph*.64+20,h*.074):69);
  let ry=ky-ph*.5-(port?83:62);
  let pw=port?w-62:clamp(w*.62,732,970),rw=port?w-50:clamp(w*.585,640,953);
@@ -4786,7 +5195,7 @@ function feedbackBar(p,w,h,port,extra=0){
    pill(w*.68,yy+5,289,72,INK,WHITE,4);
    words(round(r.L.m.bpm*r.rate)+' BPM',w*.61,yy+4,26,YELLOW,146);words(clockStr(max(0,r.N-r.b)*r.spb),w*.77,yy+3,26,WHITE,94)
   }else{
-   let result=callResult(p);if(result)sticker(result.str,w*.5,198,36,result.c,210,10);
+   let result=callResult(p);if(result)sticker(result.z.q===3?r.S.chain+' 连击':result.str,w*.5,198,36+7*comboPunch(p),result.c,210,10);
    else if(!r.practice)actionChip(w/2,199,currentPrompt(p,true),WHITE,25)
   }
  }
@@ -5071,26 +5480,30 @@ function choose(id){
 function firstTip(L){
  if(L.id===6)return '看板头黄圈。「跳」点一下，「按」按住，「松」进圈就放开。';
  if(L.remix)return '每 16 拍换一幕，留意上方的换场提示。';
- if(L.echo)return '音符先听，白圈合拢时轮到你按。';
+ if(L.id===5)return '先听白音符唱四拍。金音符落到蘑菇帽时敲。';
+ if(L.id===13)return '先看左边跳。右边的箭头已反向，落到脚边再按。';
  if(L.duo)return duelMode?'合拍用 1P 的 S 或 2P 的 ↑，也可以点各自的「合」。':'图标进黄圈就按，合字用空格或同时点左右。';
- if(L.traps)return '圆点进黄圈时拍照，红叉停一拍。';
- if([4,6,9,11,14,18].includes(L.id))return '图标进黄圈就按，长条到「松」再抬手。';
- if(L.id===1&&L.rank)return '音符先听，金色圆点都要敲，短句末尾会加花。';
- if(L.id===1)return '先听同伴敲鼓。白圈合上黄圈时，敲中间的红鼓。';
- if(L.id===16)return '数两拍接星星，圆点进黄圈时按。';
- if(L.split)return '蓝左红右，白圈合拢时按。';
- return '白圈缩到黄圈时按一下，听准落点的敲击声。'
+ if(L.traps)return '螃蟹到取景框中心时拍照，红叉停一拍。';
+ if(L.id===4)return '看打气筒。黄标落到把手时按住，绿标到同一位置再松手。';
+ if(L.id===9)return '面团碰筷子时按住，绿标拉到顶再松手。配料落碗时点按。';
+ if(L.id===11)return '车票进槽时按住对应侧。等绿色的「松」落进票槽再放开。';
+ if(L.id===14||L.id===18)return L.detail;
+ if(L.id===1&&L.rank)return '看中间鼓面。飞来几个金音符，就按落点敲几下。';
+ if(L.id===1)return '跟着金音符看，碰到中间鼓面时敲一下。';
+ if(L.id===16)return '星星飞出黑洞，落进右边手心时接住。';
+ return L.detail
 }
 function openCardPreview(r,x,y,w,h){
  let R=32;
  panel(x,y,w,h,R,INK,6,8);
  g.save();roundPath(x,y,w,h,R);g.clip();
- const lab=h>398?44:0,vh=h-79-lab;
+ const meter=showRail(),lab=h>398?(meter?44:57):0;
+ const vh=h-(meter?79:0)-lab;
  let p=renderStage(r,x,y,w,vh,'demo');
- rect(x-1,y+vh-3,w+2,84+lab,INK);
+ if(meter||lab)rect(x-1,y+vh-3,w+2,5+(meter?79:0)+lab,INK);
  if(lab)words(r.hard&&portrait&&H<1110?bestLine(r.L,ledger().records[r.id]):firstTip(r.L),x+w*.5,y+h-24,23,PAPER,w-46);
  const strip=min(w-37,795);
- rail(p,x+w*.5,y+h-42-lab,strip,min(1,strip/659));
+ if(meter)rail(p,x+w*.5,y+h-42-lab,strip,min(1,strip/659));
  const ready=!!audioCtx;
  place(x+110,y+39);
  pill(0,0,177,46,INK,WHITE,3);
@@ -5275,8 +5688,8 @@ function slider(label,k,x,y,w,c,lo=0,hi=100,unit='',step=1){
  },{drag:(px)=>change(clamp((px-x1)/(x2-x1))),step:d=>change((prefs[k]+d*(k==='offset'?5:2)-lo)/(hi-lo))})
 }
 function toggleBtn(key,label,x,y,w,onToggle=()=>{}){
- let v=prefs[key];
- hot('opt_'+key,label+(v?' 已开启':' 已关闭'),x,y,w,65,()=>{prefs[key]=!v;persist();onToggle()});
+ let v=key==='rail'?showRail():prefs[key];
+ hot('opt_'+key,label+(v?' 已开启':' 已关闭'),x,y,w,65,()=>{if(key==='rail')stageOnly=false;prefs[key]=!v;persist();onToggle()});
  pill(x,y,w,62,v?'#e8f9e9':'#f4eaea',INK,4);
  words(label,x-w*.5+25,y,24,INK,w-120,'left');
  pill(x+w/2-55,y,69,36,v?MINT:'#cdc0d0',INK,4);
@@ -5372,9 +5785,9 @@ function helpScreen(){
  sheet('跟着理想同学打拍子',w,h,PAPER);
  let rows=[
   ['普通和挑战','点难度或按 C 切换，两档分开记分。慢练为 0.78 倍。','fire',MINT],
-  ['白圈合拢就按','白圈对齐黄圈时按键。清脆的敲击声也是落点。','music',YELLOW],
+  ['看舞台接拍','金音符落鼓、吐司落盘、雨点碰伞尖时按。','music',YELLOW],
   ['分左右，或一起按','左边用 F，右边用 J。合拍用空格或同时按 F 和 J。','grid',SKY],
-  ['绿圈合拢就松','长条开头按住，绿圈合拢松手。音符先听，红叉别按。','time',PINK],
+  ['绿标进圈就松','「按」进圈时按住，「松」进圈时放开。红叉别按。','time',PINK],
   ['双人对战  ·  V','1P 用 A S D，2P 用 ← ↑ →。单键或合拍用中间键。','shuffle',MINT],
   [wide?'大连屏单人  ·  Q':'单人挑战  ·  G',wide?'操作在左，动画在右。点「换屏」对调，副屏不计分。':'挑战开场可选分段练习。每段四小节，可切换原速。','practice',LILAC],
   ['拿到星星','满分 10 万。6.5 万过关，8.4 万两星，9.5 万三星。','star',GOLD]
@@ -5668,14 +6081,14 @@ function duelStage(r,x,y,width,height){
  const p=renderStage(r,0,0,w,h,'duel');
  cheer(p,w,h,false);
  // A solid curved deck keeps the dense notes readable against any scenery.
- const edge=h-(prefs.rail?211:120);
+ const edge=h-(showRail()?211:120);
  g.beginPath();g.moveTo(0,edge);g.quadraticCurveTo(cx,edge-40,w,edge);
  g.lineTo(w,h);g.lineTo(0,h);g.closePath();paint('#342649',INK,13);
  for(let i=-1;i<ceil(w/138)+2;i++)seg(i*138,h,i*138+76,edge+11,'#422f5b',43);
  rect(0,h-9,w,9,col);
  const ky=h-73,ry=ky-112;
  const limit=min(w-94,990),stripe=min(w-82,1010);
- if(prefs.rail)rail(p,cx,ry,stripe,1.02);
+ if(showRail())rail(p,cx,ry,stripe,1.02);
  let first=livePads.length;
  pads(p,cx,ky,limit,88,false);
  // Hit tests live in the root coordinate space. Keep the space between
@@ -5701,7 +6114,7 @@ function duelStage(r,x,y,width,height){
  scoreProgress(cx,95,midWidth-16,p.b,r.N,col,r.id===20);
  const info=callResult(p),hit=info?.z;
  pill(w-199,56,171,59,INK,WHITE,3);
- num(s.chain,w-227,54,32,YELLOW,87);head('连击',w-162,55,25,WHITE,61);
+ num(s.chain,w-227,54,32+9*comboPunch(p),YELLOW,87);head('连击',w-162,55,25,WHITE,61);
  orb(one?'pause':'pause2',id+' 暂停',w-62,54,32,'pause',pauseGame,col);
  const centerY=clamp(125+(h-751)*.24,129,234);
  let tag=lead===0?'平分':lead>0?'领先 '+lead:'落后 '+abs(lead);
@@ -5709,6 +6122,12 @@ function duelStage(r,x,y,width,height){
  pill(146,centerY,218,48,INK,WHITE,3);
  head(tag,146,centerY-1,24,kind,195);
  let response=info?.str||(r.b<r.begin?'准备':r.b>r.N-.5?'结束':'跟拍');
+ if(hit?.q===3){
+  // Reflect the actual rounded score, including a negative running value
+  // after extra inputs. The streak and timing error have their own displays.
+  const prev=clamp(round((s.value-1)*100000/r.chart.full),0,100000);
+  response=s.points>prev?'+'+(s.points-prev):'命中'
+ }
  let fg=info?.c||WHITE;
  const amplitude=prefs.reduced?0:kick(info?.age??10,.19);
  sticker(response,w-147,centerY-2,40+7*amplitude,fg,232,10);
@@ -6139,6 +6558,7 @@ function linkedStage(){
  }
 }
 window.addEventListener('hashchange',linkedStage);
+stageOnly=new URLSearchParams(location.search).get('rail')==='0';
 fitCanvas();linkedStage();paintFrame();$('loading').hidden=true;requestAnimationFrame(animate);
 
 })();
