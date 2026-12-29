@@ -23,17 +23,17 @@ canvas {display:block;width:100%;height:100%;outline:0;touch-action:none}
 @keyframes bop{from{transform:translateY(-12px) rotate(-10deg)}to{transform:translateY(0) rotate(8deg)}}
 #sr,#ui{position:absolute;inset:0;clip-path:inset(100%);pointer-events:none;overflow:hidden;width:1px;height:1px}
 </style>
-<meta name="description" content="20 款音乐节奏小游戏，接鼓、投篮、搓碟，再来一场双鼓合奏。点开就能玩，支持键盘和触屏。">
+<meta name="description" content="和理想同学一起打拍子。20 关、40 套谱面，单人演出、同屏双人对战和大连屏动画。支持键盘和多点触控。">
 <link rel="canonical" href="https://never5and.github.io/beat-party/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="理想同学 · 节拍派对！">
-<meta property="og:description" content="20 款音乐节奏小游戏，接鼓、投篮、搓碟，再来一场双鼓合奏。点开就能玩，支持键盘和触屏。">
+<meta property="og:description" content="和理想同学一起打拍子。20 关、40 套谱面，单人演出、同屏双人对战和大连屏动画。支持键盘和多点触控。">
 <meta property="og:url" content="https://never5and.github.io/beat-party/">
 <meta property="og:image" content="https://never5and.github.io/beat-party/stages.jpg">
 </head>
 <body>
 <main id="app" aria-label="理想同学 节拍派对">
-<canvas id="c" role="application" tabindex="0" aria-label="节奏游戏。方向键选关，回车确定。单键按空格，左右按 F 和 J，暂停按 Esc。"></canvas>
+<canvas id="c" role="application" tabindex="0" aria-label="节奏游戏。方向键选关，C 切换普通和挑战，回车确定。挑战示范页按 G 分段练习。单人按空格，左右用 F 和 J，大连屏按 Q 换屏。V 切换双人对战，1P 用 A、S、D，2P 用左、上、右方向键，单键或合拍用中间键。暂停按 Esc。"></canvas>
 <div id="credit" hidden><svg xmlns="http://www.w3.org/2000/svg" class="ls-menu-credit" viewBox="0 0 334 64" width="334" height="64" role="img" focusable="false" aria-label="抖音、小红书、视频号同名账号，拉少年下水" pointer-events="none">
  <title>抖音、小红书、视频号 · 拉少年下水</title>
  <!-- Note glyph from gilbarbara/logos. Xiaohongshu from Simple Icons. WeChat Channels from Remix Icon by Remix Design. -->
@@ -809,11 +809,12 @@ function buttonAt(x,y){
  }
 }
 function accessibleUI(){
- let signature=hits.map(k=>k.id+'|'+k.label).join('\n');
+ let signature=hits.map(k=>k.id+'|'+k.label+'|'+(k.selected??'')).join('\n');
  if(prevUI===signature)return;
  prevUI=signature;let el=$('ui');el.replaceChildren();
  for(const k of hits){
   let b=document.createElement('button');b.textContent=k.label;b.tabIndex=-1;
+  if(k.selected!==undefined)b.setAttribute('aria-pressed',String(k.selected));
   b.addEventListener('click',()=>{let b=hits.find(h=>h.id===k.id);if(b){unlockSound();b.run(0.5);dirty=true}});el.appendChild(b)
  }
 }
@@ -852,6 +853,7 @@ function icon(name,x,y,s=24,c=INK,l=4){
  case 'time':disc(0,2,15,null,c,4.5);seg(0,1,8,-6,c,4.5);seg(-5,-19,5,-19,c,5);seg(0,-18,0,-14,c,4);break;
  case 'again':arc(0,2,15,-HALF,PI*1.17,c,5.2);poly([-2,-7,-2,-21,-13,-14],c,c,3);break;
  case 'music':musicSign(1,0,19,c,.08,true);break;
+ case 'fire':flame(0,0,1.16);break;
  case 'star':star(0,0,21,c,null,0,-.1);break;
  case 'practice':path('M-22 -6L0 -17L22 -6L0 4Z',c,c,2);path('M-14 1L0 8L14 1L14 11Q0 21 -14 11Z',c);seg(20,-4,20,9,c,3);break;
  case 'home':poly([-20,0,0,-18,20,0,14,0,14,16,5,16,5,4,-5,4,-5,16,-14,16,-14,0],c,c,3);break;
@@ -861,6 +863,13 @@ function icon(name,x,y,s=24,c=INK,l=4){
  case 'swap':line([-17,-6,16,-6,8,-14],c,4.5);line([17,6,-16,6,-8,14],c,4.5);break;
  case 'target':for(let k of [8,16])disc(0,0,k,null,c,4);for(let i=0;i<4;i++){g.rotate(HALF);seg(12,0,21,0,c,4)}break;
  }
+ pop()
+}
+// Two-colour fire sticker for the challenge switch, covers and score.
+function flame(x,y,s=1){
+ place(x,y,s,.08);
+ path('M-2 -23Q12 -17 10 -4Q16 -8 15 -13C28 4 18 21 1 21C-18 22 -26 4 -14 -11Q-14 -5 -8 -3Q-10 -14 -2 -23Z','#ff6233',INK,3.6);
+ path('M-1 -8C8 0 4 3 10 3Q12 15 1 17Q-11 16 -10 5L-7 7Q-7 2 -1 -8Z',YELLOW);
  pop()
 }
 function btn(id,label,x,y,w,h,c,fn,o={}){
@@ -965,7 +974,7 @@ function popBackdrop(cx,cy,r,beat){
   dots(-7,-6,W*.24/r,204,15,5,'#ffb92c',true);pop();
   place(W,H,-r);dots(-3,0,W*.36/r,300,16,6,'#fba525',true);pop();
   place(W,0,r,HALF);dots(-12,-4,H*.68/r,153,16,5.7,'#ffbb22',true);pop();
-  let ht=portrait?H*.066:H*.124;
+  let ht=portrait?H*.051:H*.075;
   poly([-10,H-ht*.58,W+2,H-ht*1.43,W+2,H+2,-10,H+2],INK);
   place(0,H-ht*.50,1,-Math.atan(ht*.85/W));
   tileStrip(-10,-1,W+50,ht*2,ht*.40,'#f94d61','#ff754f',0);seg(0,2,W+50,2,WHITE,7);
@@ -1013,11 +1022,27 @@ function titleBand(x,y,s,beat){
  flash(-343,-63-j*13,30+4*k,WHITE,INK,5,.1);flash(75,-299+8*j,28,SKY,INK,4,-.08);
  pop()
 }
+function versusMark(x,y,s=1){
+ place(x,y,s,-.056);
+ pill(0,0,106,56,SKY,INK,5);
+ path('M-12 27L12 -27H27A27 27 0 0 1 27 27Z',RIGHT,INK,4);
+ sticker('VS',-1,-2,37,WHITE,83,8,INK,true);
+ pop()
+}
+function duelButton(x,y){
+ const pressed=downBtn==='duel',lit=hover==='duel'||focusId==='duel';
+ hot('duel','双人对战',x,y,322,82,()=>openVersus());
+ place(x,y+(pressed?5:lit?-3:0),lit&&!pressed?1.027:1,-.012);
+ panel(-161,-40,322,80,41,WHITE,6,pressed?1:7);
+ versusMark(-94,0,.94);
+ head('双人对战',55,-2,35,INK,159);
+ pop()
+}
 function home(){
  const beat=menuBeat(),a=W/H;
  let sc=portrait?min(.91,(H-213)/lerp(1176,1480,clamp((H-1000)/430))):wide?min(1.08,W/2140,H/808):min(W/1616,H/860,1.12);
  let leftX=portrait?W*.5:wide?W*.258:W*.266;
- let y=portrait?(H<1300?133+sc*224:H*.239):H*.421;
+ let y=portrait?(H<1300?133+sc*224:H*.239):H*(wide?.389:.416);
  let bx=portrait?W/2:wide?W*.74:W*.748,by=portrait?(H<1300?H*.564+43:H*.565):H*.514;
  let bs=portrait?min(.91,(H-225)/1600):wide?min(H/919,W/2010):min(.94,W/1768,H/922);
  popBackdrop(bx,by,sc,beat);
@@ -1038,30 +1063,42 @@ function home(){
   let u=(t-jamAt)/.45;alpha(1-u);place(bx,by+bs*(178-156*u),bs*(.9+u*.35),-.14);sticker('咚！',0,0,88,YELLOW,185);pop();pop()
  }
  logo(leftX-(portrait?12:17)*sc,y,sc,beat);
- const cy=portrait?H*.85+(H<1160?18:0):H*.746,bsz=portrait?min(1.17,H/1120):min(1.06,sc*1.076);
- place(leftX,cy,bsz);
- btn('start',save.next===1?'开始演出':'继续演出',-112,-1,367,102,RED,()=>choose(save.next),{ico:'play',size:45,fg:WHITE,r:48,gloss:true,stick:true,rot:-.022});
- btn('choose','选关',200,-1,202,91,WHITE,()=>albumOpen(),{ico:'grid',size:38,r:45,rot:.024});
- pop();
- if(portrait&&H>1160||!portrait){
-  let ty=portrait?min(H*.936,cy+99*bsz):cy+88*bsz;
-  place(leftX,ty,bsz*.94,-.017);
-  if(starSum()){
-   pill(0,0,404,48,INK);star(-170,0,17,YELLOW,null);words(starSum()+' / 60    ·    下场  '+id2(save.next)+'  '+LEVELS[save.next].title,15,-1,22,WHITE,326)
-  }else{
-   pill(0,0,365,45,INK);
-   musicSign(-151,0,13,YELLOW,.18,true);words('20 首歌    ×    20 种玩法',2,-1,22,PAPER,254);
-   star(153,-1,11,YELLOW,null,0,.1)
-  }
-  pop()
+ const cy=portrait?H*(H<1160?.833:.827):H*(wide?.701:.718),bsz=portrait?min(1.17,H/1120):min(1.06,sc*1.076);
+ place(leftX,cy,min(bsz,W/785));
+ btn('start',save.next===1?'开始演出':'继续演出',-200,-1,323,101,RED,()=>choose(save.next),{ico:'play',size:42,fg:WHITE,r:48,gloss:true,stick:true,rot:-.019});
+ btn('choose','选关',68,-1,172,91,WHITE,()=>albumOpen(),{ico:'grid',size:36,r:44,rot:.018});
+ btn('challenge','挑战',271,-1,189,92,INK,()=>openChallenge(),{ico:'fire',is:25,size:37,fg:YELLOW,r:44,line:6,rot:-.018});
+ box(182,-42,178,81,39,null,YELLOW,3.5);
+ duelButton(-200,114);
+ place(170,115,.98,.013);
+ if(starSum(false)||starSum(true)){
+  pill(0,0,390,56,INK);star(-165,0,16,YELLOW,null);head('普通  '+starSum(false)+' / 60',-79,-1,21,WHITE,125);seg(0,-12,0,12,'#827899',3);flame(31,-1,.75);head('挑战  '+starSum(true)+' / 60',111,-1,21,YELLOW,127)
+ }else{
+  pill(0,0,368,52,INK);musicSign(-154,0,14,YELLOW,.18,true);
+  words('20 关   ·   双难度   ·   40 套谱',2,-1,22,PAPER,258);
+  star(154,-1,12,YELLOW,null,0,.1)
  }
+ pop();pop()
 }
 
 
 // scores
 const storageKey='idealBeatParty.offline.1';
 const defaults={music:79,fx:84,guide:72,offset:0,mute:false,rail:true,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,metro:true,swap:false,assist:false};
-let prefs={...defaults},save={next:1,records:{},runs:0},canSave=true;
+// Keep the v1 normal save intact. Challenge progress lives in its own book.
+function blankBook(){return {next:1,records:{},runs:0}}
+let duelMode=false,challenge=false,prefs={...defaults},save={...blankBook(),challenge:blankBook()},canSave=true;
+function ledger(hard=challenge){return hard?save.challenge:save}
+function restoreBook(book,raw){
+ if(!raw||typeof raw!=='object')return;
+ if(Number.isInteger(raw.next))book.next=clamp(raw.next,1,20);
+ book.runs=clamp(round(+raw.runs||0),0,1e6);
+ for(let i=1;i<=20;i++){
+  const r=raw.records?.[i];
+  if(!r||!Number.isFinite(r.points))continue;
+  book.records[i]={points:clamp(round(r.points),0,100000),chain:clamp(round(+r.chain||0),0,3000),fc:!!r.fc,played:clamp(round(+r.played||1),1,1e6)}
+ }
+}
 function restore(){
  try{
   let raw=JSON.parse(localStorage.getItem(storageKey)||'{}');
@@ -1071,14 +1108,8 @@ function restore(){
     if(typeof defaults[key]==='number'&&Number.isFinite(v))prefs[key]=round(key==='offset'?clamp(v,-250,450):clamp(v,0,100));
     if(typeof v==='boolean'&&typeof defaults[key]==='boolean')prefs[key]=v
    }
-   if(Number.isInteger(raw.next))save.next=clamp(raw.next,1,20);
-   save.runs=clamp(round(+raw.runs||0),0,1e6);
-   for(let i=1;i<=20;i++){
-    let r=raw.records?.[i];
-    if(r&&Number.isFinite(r.points)){
-     save.records[i]={points:clamp(round(r.points),0,100000),chain:clamp(round(+r.chain||0),0,3000),fc:!!r.fc,played:clamp(round(+r.played||1),1,1e6)}
-    }
-   }
+   restoreBook(save,raw);
+   restoreBook(save.challenge,raw.challenge);
   }
  }catch{}
 }
@@ -1088,17 +1119,17 @@ function persist(){
 }
 function medal(points){return points>=95000?3:points>=84000?2:points>=65000?1:0}
 function letter(points){return points===100000?'SS':points>=95000?'S':points>=84000?'A':points>=65000?'B':points>=45000?'C':'D'}
-function starsAt(id){return medal(save.records[id]?.points||0)}
-function starSum(){return Object.values(save.records).reduce((a,r)=>a+medal(r.points),0)}
-function passed(){return Object.values(save.records).filter(r=>r.points>=65000).length}
-function finishRecord(id,points,chain,fc){
- let old=save.records[id]||{points:0,chain:0,fc:false,played:0};
- let was=passed();
- save.records[id]={points:max(points,old.points),chain:max(chain,old.chain),fc:fc||old.fc,played:old.played+1};
- save.next=medal(points)&&id<20?id+1:id;
- if(id===20&&medal(points))save.next=Array.from({length:20},(_,i)=>i+1).find(i=>starsAt(i)===0)||1;
- ++save.runs;persist();
- return {record:points>old.points,prior:old.points,newAll:was<20&&passed()===20}
+function starsAt(id,hard=challenge){return medal(ledger(hard).records[id]?.points||0)}
+function starSum(hard=challenge){return Object.values(ledger(hard).records).reduce((a,r)=>a+medal(r.points),0)}
+function passed(hard=challenge){return Object.values(ledger(hard).records).filter(r=>r.points>=65000).length}
+function finishRecord(id,points,chain,fc,hard=challenge){
+ const book=ledger(hard),old=book.records[id]||{points:0,chain:0,fc:false,played:0};
+ const was=passed(hard);
+ book.records[id]={points:max(points,old.points),chain:max(chain,old.chain),fc:fc||old.fc,played:old.played+1};
+ book.next=medal(points)&&id<20?id+1:id;
+ if(id===20&&medal(points))book.next=Array.from({length:20},(_,i)=>i+1).find(i=>starsAt(i,hard)===0)||1;
+ ++book.runs;persist();
+ return {record:points>old.points,prior:old.points,newAll:was<20&&passed(hard)===20}
 }
 restore();
 
@@ -1308,15 +1339,16 @@ function cueSound(q,delay,when=null){
  let {tone,side,amp=1,rate=1}=q;
  fx(tone,amp,rate,delay,true,side===1?-.4:side===2?.4:0,when)
 }
-function actionSound(level,note,kind,weight=1,delay=0,automated=false){
+function actionSound(level,note,kind,weight=1,delay=0,automated=false,playerPan=0){
+ const gain=playerPan?.61:1;
  const L=LEVELS[level],sd=note.side||0,release=kind==='up';
  const tone=release?(L.tail||'pop'):(L.sound||'drum');
  let pitch=release?1.04:sd===2?1.19:sd===1?.9:1;
  if(note.tag==='hot')pitch*=1.16;
- fx(tone,weight,pitch,delay,automated,sd===1?-.28:sd===2?.28:0);
- if(sd===3)fx('clap',weight*.85,.96,delay+.005,automated);
- if(!release&&note.len)fx('puff',.6,.94,delay,automated);
- if(kind==='perfect'&&!automated&&!prefs.metro)fx('tick',.46,1.4,delay)
+ fx(tone,weight*gain,pitch,delay,automated,playerPan||(sd===1?-.28:sd===2?.28:0));
+ if(sd===3)fx('clap',weight*.85*gain,.96,delay+.005,automated,playerPan);
+ if(!release&&note.len)fx('puff',.6*gain,.94,delay,automated,playerPan);
+ if(kind==='perfect'&&!automated&&!prefs.metro)fx('tick',.46*gain,1.4,delay,false,playerPan)
 }
 // A short, irregular scatter of handclaps. It clears with the next scene.
 function applause(){
@@ -1525,20 +1557,513 @@ function makeChart(id){
 const BOOK=LEVELS.map((l,i)=>i?makeChart(i):null);
 
 
+// challenge
+// Challenge has its own arrangements. One line is exactly two bars, in
+// quarter-note beats from 0 to 7¾. "L1-2.5" is a left hold, "C" a call,
+// "X" a rest, "A" a high throw. A row starting with | uses eighth-note
+// cells instead. Braces add one sixteenth after the previous cell.
+// Echo rows encode the model's four beats. The player answers on the next four.
+const PROFILES=[null,
+ [6,'鼓点加花','听两侧领奏，接中鼓连敲','音符先听。两下很近时，试试 F、J 交替敲。'],
+ [7,'高低双抛','吐司先后落盘，每块都要接','星标高抛飞得慢，看盘边白圈判断先后。'],
+ [8,'交错阵雨','左右伞交替接雨，留意同侧连点','先看伞尖，雨紧时按蓝左、红右交替点。'],
+ [7,'变速打气','看清长短，绿圈合拢就松手','一拍短按和长蓄力交替，松手后准备接下一只。'],
+ [8,'密集回声','听四拍，再把连音和空拍都敲回来','先听蘑菇演奏。亮点之间的空位也要记住。'],
+ [9,'双浪切分','看板头黄圈，短浪连跳，长浪接跳','「按」进圈按住，「松」进圈放开，马上准备跳。'],
+ [9,'连拍快门','连续拍螃蟹，跳过夹在中间的海胆','红叉进圈别拍，紧跟的白圈要接住。'],
+ [10,'交叉急件','跟着邮票箭头，连续分左右','信件会交叉换边。看箭头，不跟来向走。'],
+ [10,'切分撒料','拉面松手，跟着切分音连点撒料','面团按住，绿圈到顶松手，鸡蛋和葱花要点按。'],
+ [11,'双手轮击','左右快速轮击，重音接金色合拍','蓝左红右。遇到金色，用空格或中间的合拍键。'],
+ [9,'短门急停','左右换门，连续按住再松手','一边松开就准备按另一边。留意半拍短门。'],
+ [10,'反拍追球','连续反拍投篮，跟住紫球的落点','橙球在正拍，紫球在拍子之间。盯手边的黄圈。'],
+ [11,'镜像连步','连续四拍示范，左右对换跳回来','看完再动，节奏照旧。蓝换红，红换蓝。'],
+ [11,'急停搓碟','急速换向，间奏里等重拍再出手','点左右键或滑动。长箭头按住，绿圈合拢松手。'],
+ [12,'连续发卡弯','快速变道，合按刹车，绕开红叉','红叉停手。黄灯合按，松开后立刻准备转向。'],
+ [10,'双星穿梭','星星成对入洞，按原来的间隔接住','飞行都是两拍。看清发射间隔，跟住第二颗星。'],
+ [14,'滚奏组装','左右轮敲十六分连音，重锤合击','蓝红短串交替点，金钉用空格或中间的合拍键。'],
+ [11,'双轨弹射','绿星蓄力，松手接黄星连击','上圈按住和松手，右圈的黄星每颗都要点。'],
+ [14,'闪电切分','交替指挥，停拍之后立刻合击','红叉别按。最后一段，闪电会错开四分之一拍。'],
+ [15,'极限十幕','十幕连演，边换场边切换手法','每 16 拍换场。留意下一幕提示，合按长音收尾。']
+];
+const EXPERT=LEVELS.map((l,i)=>{
+ if(!l)return null;
+ const [rank,tag,rule,detail]=PROFILES[i];
+ return {...l,rank,tag,rule,detail}
+});
+const SCORES=[null,
+ // 01. Leave each answering phrase anchored to the backbeat snare.
+ [
+  'C0 .5 1 1.75 2.25 3.5 C4 5 6 7.5',
+  'C0 .5 1 C2 3 3.75 4.5 5 C6 6.5 7',
+  'C0 .5 1 1.75 2.25 3 3.5 C4 5 6.5 7',
+  'C0 .5 1 1.75 3 3.5 C4 4.5 5 C6 7',
+  'C0 1 1.75 2.25 2.75 3.5 C4 5 6.25 7 7.5',
+  'C0 .5 1 C2 2.75 3.5 C4 5 C6 6.5 7',
+  'C0 .5 1 1.75 2.25 3 3.5 C4 4.5 5 6.75 7.5',
+  'C0 1 1.75 2.75 3.5 C4 4.5 5 C6 6.5 7',
+  'C0 .5 1 1.5 C2 3 3.5 C4 5 5.75 6.5 7',
+  'C0 .5 1 1.5 C2 3 3.5 C4 4.5 5 6.5 7'
+ ],
+ // 02. High, star-marked bread floats while the smaller toss passes it.
+ [
+  '1.5 A2 3 3.5 A5 6 7 7.5',
+  'A0 1 2 2.5 A3.5 4 5.25 6 A7.5',
+  '0 A1 1.5 2 3 3.5 A4 5 6 7 7.5',
+  'A0 1 1.5 2 3 A4 4.75 5.25 6 6.75 7.5',
+  '0 1 A2 3 3.5 4 A5 6 6.5 7.5',
+  'A0 1 1.5 2 3.5 4 A4.75 5.25 6 7.25',
+  '0 .75 A1.5 2 3 3.5 A4 5 5.5 6 7 7.5',
+  '0 A1 2 2.5 3 A4 4.75 5.25 5.75 6.75 7.5',
+  'A0 .5 1 A2 3 3.5 4 5 5.5 A7',
+  '0 .5 1 1.5 A2 2.75 3.5 4 4.75 5.75 6.25 A7.5'
+ ],
+ // 03. Bossa accents swing to the off side. The fifth phrase hangs in the air.
+ [
+  '|..LRL..R L..RR.L.',
+  '|R.LLRR.L R..LR.RL',
+  '|L.RLRL.R L.LRR.L.',
+  '|R.LRRL.L R..LR.LR',
+  '|L.RLLR.L R.L.RRLL',
+  '|R.LRLR.L ........',
+  '|L..RR..L R..LL.R.',
+  '|R.LRRL.L R.LRL..R',
+  '|L.RRLL.R L..RLRRL',
+  '|R.LRLR.L R..LRLLR'
+ ],
+ // 04. Different pump lengths. Each end is scored, including the short pumps.
+ [
+  '1-2 3-4 5-6 6.5-7',
+  '0-1 2-2.75 4-5 6-7',
+  '0-1 1.5-2 3-4 4.75-6',
+  '0-1 1.5-3 4-5 6-7',
+  '0-.5 1-2 3-4 4.75-6',
+  '0-1 1.5-3 4-5 6-7',
+  '0-.5 1-2 2.75-4 4.5-5 6-6.75',
+  '0-1 1.75-2.75 4-5 6-6.75',
+  '0-.75 1.5-3 4-5 6-6.5',
+  '0-1 2-2.75 4-5 6-7'
+ ],
+ // 05. The listening bar stays silent for the player.
+ [
+  '|t.tt.tt.',
+  '|tt.t.ttt',
+  '|t.ttt.tt',
+  '|ttt.tt.t',
+  '|tt.tt.tt',
+  '|t.tttttt',
+  '|tttt.ttt',
+  '|tttttttt'
+ ],
+ // 06. The snare is on 1 and 3. The syncopated double crest is at 1¾, 2¼.
+ [
+  '1 1.75 2.25 3 3.5 5-7 7.5',
+  '0 1-3 3.5 4 5 5.75 6.25 7 7.5',
+  '1 1.75 2.25 3-4 5 5.75 6.25 7 7.5',
+  '0 1-1.75 2.25 3 3.5 5-7 7.5',
+  '0 1 1.75 2.25 3 3.5 4-5 5.75 6.25 7',
+  '0 1-3 3.5 4 5-5.75 6.25 7 7.5',
+  '1 1.75 2.25 3-4 5 5.75 6.25 7-7.5',
+  '0 1-1.75 2.25 3 3.5 4 5-6.5 7.5',
+  '0 1 1.75 2.25 3 3.5 4-5 5.75 6.25 7 7.5',
+  '0 1-3 3.5 4 5 5.75 6.25 7 7.5',
+  '0 1 1.75 2.25 3-3.5 4 5-5.75 6.25 7 7.5',
+  '0 1 1.75 2.25 3 3.5 4 5-7 7.5'
+ ],
+ // 07. A shutter roll can turn into a decoy on any downbeat.
+ [
+  '|..ttt.X. t.ttX.t.',
+  '|t.tXt.tt t.X.ttt.',
+  '|t.X.ttt. t.ttXtt.',
+  '|t.tttXtt X.t.ttt.',
+  '|X.ttttt. t.X.tttt',
+  '|t.tXt.tt ttt.X.tt',
+  '|t.ttXt.t t.tttXtt',
+  '|ttt.Xtt. t.t.tttX',
+  '|t.X.tttX t.tttXt.',
+  '|t.ttXtt. t.X.ttt.',
+  '|t.ttttX. t.ttX.tt',
+  '|ttt.Xttt t.t.X.tt'
+ ],
+ // 08. Every arrow is a destination. Incoming direction is independent.
+ [
+  '|..L.RLR. R.L.R.L.',
+  '|R.L.R.LR L.R.LR.L',
+  '|LRR.L.LR R.L.RRL.',
+  '|L.R.L.RR L.RLLR.R',
+  '|R.LRRL.L R.L.R.LR',
+  '|LRR.LLR. R...L..R',
+  '|L.R.R.L. RL.LRLR.',
+  '|R.LLR.RL R.L.LR.L',
+  '|L.R.L.LR R.L.RLL.',
+  '|R.L.L.R. R...L..R',
+  '|LRL.RRL. RLL.R.R.',
+  '|RRL.LRR. LRLRRL.L'
+ ],
+ // 09. Hold a bass accent. Answer the two pickups in the garnish part.
+ [
+  '1-2 3.5 4 5 6 7.5',
+  '0-2 3.5 4 5 6 7 7.5',
+  '0-1 2 2.5 3 3.75 4.5 5 6.5 7 7.5',
+  '0-1 2.5 3.25 3.75 4.5 5-6.5 7 7.5',
+  '0-.75 1.25 2 2.75 3.25 3.75 4.75 5.25 6 7.5',
+  '0-1 2 2.75 3.25 3.75 4.75 5.25 6-7 7.5',
+  '0-1 1.75 2.5 3 3.5 4-5 5.75 6.5 7 7.5',
+  '0 1-2.5 3 3.75 4.5 5 5.75 6.5 7 7.5',
+  '0-1 1.5 2.5 3.25 3.75 4.5 5-6.5 7.5',
+  '0 1-2.5 3.25 3.75 4.5 5 6 6.5 7.5',
+  '0-.75 1.25 2-2.75 3.25 3.75 4.75 5.25 6.5 7.5',
+  '0 1 1.5 2 2.75 3.25 3.75 4.75 5.25 6-7 7.5',
+  '0-1 1.75 2.5 3 3.75 4.5 5 5.75 6.5 7.5',
+  '0 1-2 2.5 3 3.75 4.5 5 5.75 6.5 7 7.5'
+ ],
+ // 10. Small alternating flams between big two-handed claps.
+ [
+  '|..L.RLB. R.L.B.RL',
+  '|B.R.L.R. B.L.R.B.',
+  '|LRB.L{R}L.R L.R.LRB.',
+  '|B.L.R.RL B.LRR.LB',
+  '|RLB.L.RL LRBLR.B.',
+  '|L.R.R{L}R.L B.R.L.BR',
+  '|L.R{L}R.LR. B.L.RL.B',
+  '|B.R.L{R}L.B R{L}RL.R.B.',
+  '|LRLRB.RL RLRLB.LR',
+  '|L.RLLR.B R.LRRL.B',
+  '|RLB.RLLR B.R.LRB.',
+  '|LRLRRL.B RLRLLR.B',
+  '|B.LRLR.B R.LLRR.B',
+  '|LRBLR.B. RLRLB.BB'
+ ],
+ // 11. Hand-offs get shorter in the bright synth break, then breathe.
+ [
+  'L1-2 R3-4 L5-6 R6.5-7',
+  'R0-.5 L1-2 R3-4 R4.75-6 L6.5-7',
+  'L0-.5 L1-3 R4-5 R6-7',
+  'R0-.75 L1.5-2 R3-4 L5-6.5',
+  'L0-.5 R1-2 L3-4 R5-6 L6.5-7',
+  'R0-1 L2-3 R4-5 L5.5-6 R6.5-7.5',
+  'L0-1 R2-3 L4-5 L5.5-6 R6.5-7.25',
+  'R0-1 L2-3 R4-5 L5.5-6 R6.5-7.5',
+  'L0-1 L2-3 R4-5 L6-6.5 R7-7.5',
+  'R0-1 L2-3 R4-5 L6-7',
+  'L0-.5 R1-2 R3-4 L4.5-5 R6-7',
+  'R0-.5 L1-2 R3-4 L4.5-5 R6-7'
+ ],
+ // 12. Two bounce colours: whole beats vs the gaps between them.
+ [
+  '1 2 2.5 3.5 4 4.5 6 6.5 7.5',
+  '.5 1 2 2.5 3.5 4.5 5.5 6 7 7.5',
+  '.5 1.25 2 2.5 3 3.75 4.5 5 6 6.5 7.5',
+  '0 .5 1 2 2.5 3.5 4.25 4.75 5.5 6.5 7.5',
+  '0 .75 1.5 2 3 3.75 4.25 4.75 5.5 6 6.75 7.5',
+  '.5 1 1.75 2.5 3 3.5 4.25 4.75 5.25 6 7 7.5',
+  '.5 1 2 2.5 3 4 4.75 5.5 6 6.75 7.5',
+  '0 .75 1.25 1.75 2.25 3 3.5 4.75 5.75 6.5 7 7.5',
+  '0 .75 1.5 2 2.75 3.5 4 4.75 5.5 6 7 7.5',
+  '0 .75 1.25 2 2.5 3 4 4.75 5.5 6 6.5 7.25',
+  '0 .75 1.5 2 2.5 3.25 4 4.75 5.5 6.5 7 7.5',
+  '0 .75 1.25 1.75 2.5 3 4.25 4.75 5.25 5.75 6.5 7 7.5'
+ ],
+ // 13. Mirror the direction, not the time ordering.
+ [
+  '|L.RLL.R.', '|R.LR.RLL', '|L.LRLRR.', '|R.RLL.LR',
+  '|L.RRLL.R', '|LRL.RRLL', '|R.LLRRL.', '|RLR.LRRL',
+  '|L.RLRRLL', '|RLLRR.LR', '|LLRRLRRL', '|RLRLLRLR'
+ ],
+ // 14. Scratch flurries, a sparse four-bar break, then long fader sweeps.
+ [
+  'L1 R1.5 L3 R4 L4.5 R5 L5.5 R6-7',
+  'R0 L1 R1.5 L3 R4-5 L5.5 R6 L7',
+  'L0 R1 L1.5 R3-4 L4.5 R5 L5.5 R6 L7',
+  'R0 L1-1.5 R3 L4 R4.5 L5 R6 L7',
+  'L0 R1 L1.5 R3 L4-5 R5.5 L6-7',
+  'R0 L1 R1.5 L3-4 R4.5 L5 R5.5 L6 R7',
+  'L0 R1 L1.5 R3 L4 R4.5 L5 R5.5 L6-7',
+  'R0 L1 R1.5 L3 R4-5 L6 R7',
+  'L0-1 R4-5',
+  'R0-1 L4-5',
+  'L0 R1-3 L4 R5 L7',
+  'R0 L1 R3 L4 R5-7'
+ ],
+ // 15. The middle section is a series of off-beat bends with braking zones.
+ [
+  'L1 R1.5 X2 L2.5 R3.5 B4-5.5 L6.5 R7.5',
+  'R0 L1 R1.5 L2.5 R3 X3.5 B4-5.5 R6.5 L7.5',
+  'L0 B1-1.5 R2.5 L3 R3.5 X4 L5 R5.5 B6.5-7.5',
+  'R0 L1 R1.5 L2.5 R3 L3.5 X4',
+  'L0 R.5 X1 L1.5 R2.25 L2.75 R3.25 B4-5.25 L6 R6.75 L7.5',
+  'R0 L.5 R1 L1.5 B2-3.25 R3.75 L4.5 X5 R5.5 L6.25 R6.75 L7.5',
+  'L0 R.5 L1.25 R1.75 B2.5-3.5 X4 L4.5 R5.25 L5.75 R6.25 L7',
+  'R0 B.5-1.5 L2 R2.75 L3.25 R4 X4.5 L5.25 R5.75 B6.5-7.5',
+  'L0 R.75 L1.25 R1.75 L2.5 X3 R3.5 L4 R4.75 B5.25-6.75 L7.5',
+  'R0 L.5 B1.25-2.25 R3 L3.5 X4 R4.75 L5.25 R5.75 L6.5 R7',
+  'L0 R.5 L1.25 R1.75 B2.5-3.5 L4 R4.5 L5.25 X5.75 R6.25 L7 R7.5',
+  'R0 L.5 X1 R1.5 L2.25 R2.75 L3.25 B4-5.5 R6.25 L6.75 R7.5',
+  'L0 R.5 L1.25 R1.75 L2.25 X3 B3.5-4.5 R5.25 L5.75 R6.5 L7.25',
+  'R0 L.5 R1.25 L1.75 B2.5-3.5 X4 L4.5 R5.25 L5.75 B6.5-7.5'
+ ],
+ // 16. One entrance bell for each star pair. Travel time stays two beats.
+ [
+  '2 2.5 4 5 6 7.5',
+  '0 1 2 2.5 3 4 5 6 7 7.5',
+  '0 1 1.5 2.5 3 4 5 5.5 6.5 7',
+  '0 1 2 3 4.5 5.5 6.5 7.5',
+  '0 1 2 2.5 3 4 5 6 7',
+  '0 1 2 3 3.5 4 5 5.5 6 7',
+  '0 1 2 2.5 3 4 5 6 7 7.5',
+  '0 1 2 3 3.5 5 5.5 7 7.5',
+  '0 1 2 3 3.5 4.5 5 6 6.5 7',
+  '0 1 1.5 2 3 4 5 5.5 6 7',
+  '0 1 1.5 2 3 3.5 4 5 6 7',
+  '0 1 2 3 3.5 4 5.5',
+  '0 1 2 2.5 3 4 5 5.5 6 7',
+  '0 1 2 3 3.5 4 5 5.5 6 7'
+ ],
+ // 17. Silent fourth eighth in the main riff. Sixteenths alternate hands.
+ [
+  '|..L.RLRB LRB..RLB',
+  '|LRB.L{R}LRB R.L..LRB',
+  '|RLB.R{L}RLL LRB.RLRB',
+  '|LRL.RLRB L{R}LR..RLB',
+  '|RRL.L{R}LRB LLR.RL.B',
+  '|LRB.RLRL R{L}RL..LRB',
+  '|LRLRLR.B RLRLRL.B',
+  '|L{R}LRBRLRL R{L}RLBLRLB',
+  '|LRRL L{R}LRB RLLR R{L}RLB',
+  '|R{L}RLLRLRB L{R}LRRL{R}LRB',
+  '|RLB.L{R}LRB LLR..RLB',
+  '|LRB.RRLL R{L}RL..LRB',
+  '|RLL.R{L}RLB L{R}LR..RLB',
+  '|L{R}LR.RLRL R{L}RL..LRB',
+  '|LRL.R{L}RLB L{R}LR.RL{R}LB',
+  '|R{L}RL.L{R}LRB R{L}RL..LRB'
+ ],
+ // 18. Alternating orbit and rapid-fire right stars.
+ [
+  '1-2 3 4 5-6 7',
+  '0-1 1.5 2 3 4-5.25 6 7',
+  '0 1-2 3 4 5.25 6-7',
+  '0-1.25 2 3 4.25-5.25 6 7',
+  '0 1-2 3 4-5.25 6 7',
+  '0-1.25 2 3-4 5.25 6 7',
+  '0 1.25 2-3 4 5.25 6-7',
+  '0-1.25 2 3-4.25 5.25 6 7',
+  '0 1-2 3 3.5 4 5-6 7 7.5',
+  '0-1 2 2.75 3.25 4-5 6 6.75 7.25',
+  '0 1-2 2.75 3.25 4 5 6-6.75 7.25',
+  '0-1 2 3 3.5 4-5 6 7 7.5'
+ ],
+ // 19. Lightning runs cross the bar. Read the dark clouds as rests.
+ [
+  'L1 R1.5 L2.5 R3.5 X4 B4.75 L5.5 R6.25 L6.75 B7.5',
+  '|LRB.RLLR X.B.LRR.',
+  'R0 L.5 B1 R1.5 L2.25 R2.75 L3.5 X4 R5 L5.5 R6.25 L6.75 R7.25',
+  '|LRBRLR.B LRX.BLR.',
+  '|RLL{R}LBLR. L.X.BR.L',
+  '|LRB.RLRL R.B.LRX.',
+  'R0 L.5 B1 L1.5 R2 L2.75 R3.5 X4 B5 L5.5 R6.25 L6.75 R7.25',
+  '|LRBLLR.B R.X.BLR.',
+  '|RLRLLR.B LRLBRX.B',
+  '|X..L.RL. BRLRBLRL',
+  'L0 R.5 B1 L1.5 R2 L2.5 R3 X3.5 B4 R4.5 L5 R5.75 L6.25 R6.75 B7.5',
+  'R0 L.5 B1 R1.75 L2.25 R2.75 L3.25 X4 R4.5 L5 R5.5 B6 L6.75 R7.5',
+  'L0 R.5 B1 R1.5 L2 R2.5 L3 X3.5 B4 R4.5 L5 R5.75 L6.25 R6.75 B7.5',
+  'R0 L.5 B1 L1.75 R2.25 L2.75 R3.25 L3.75 X4.5 B5 R5.5 L6.25 R7 L7.5',
+  'L0 R.5 B1 L1.5 R2 X2.5 B3 R3.5 L4 R4.5 B5 L5.5 R6.25 L6.75 B7.5',
+  'R0 L.5 B1 R1.75 L2.25 R2.75 L3.25 R3.75 X4.5 B5 L5.5 R6.25 L6.75 B7.5'
+ ],
+ // 20. Ten two-phrase scenes. Leave an entry beat for each new input layout.
+ [
+  'C0 .5 1 1.5 C2 3 4 5 6 7 7.5',
+  'C0 .5 1 1.5 C2 3 3.5 4 5 6 6.5 7',
+  '|..LRLR.L R.L.RL.L',
+  '|R.LRLR.R LRRLL.R.',
+  '1-2 2.5-3 4-5 6-7',
+  '0-1 1.5-2 3-4.25 5-6',
+  '|..t.ttXt t.ttt.Xt',
+  '|t.tttXtt t.X.ttt.',
+  '|..RLL.RL R.LRLR.R',
+  '|LRR.LR.L R.LRLRL.',
+  '|..LRBL.R LRB.LR.B',
+  '|RLB.LR.B LRLRB.B.',
+  'L1-2 R2.5-3 L4-5 R6-7',
+  'R0-1 L1.5-2 R3-4 L4.5-5 R6-7',
+  'L1 R1.5 L2 R3 L3.5 R4-5 L6 R6.5 L7',
+  'R0 L.5 R1 L1.5 R2-3 L4 R4.5 L5 R5.5 L6-7',
+  '|..LRL.RB LRLBR.LR',
+  '|RLRBLR.L B.RLRLB.',
+  '|..LRB.RL RLB.LR.B',
+  'L0 R.5 L1 R1.5 L2 R2.5 B3 X3.5 L4 R4.5 B5 B6-7.5'
+ ]
+];
+
+function readProRow(row,echo,add){
+ if(row[0]==='|'){
+  let i=0;
+  for(let cell of row.slice(1).replace(/\s/g,'').matchAll(/([.tLRBX])(?:\{([LR])\})?/g)){
+   if(cell[1]!=='.')add(i/2,cell[1]);
+   if(cell[2])add(i/2+.25,cell[2]);
+   i++
+  }
+  if(i!==(echo?8:16))throw Error('Bad phrase '+row);
+  return
+ }
+ for(let step of row.split(/\s+/)){
+  const m=step.match(/^([LRBCAX]?)([\d.]+)(?:-([\d.]+))?$/);
+  if(!m)throw Error('Bad action '+step);
+  add(+m[2],m[1]||'t',m[3]?Number(m[3])-Number(m[2]):0)
+ }
+}
+function makeExpert(id){
+ const L=EXPERT[id],N=L.m.beats,notes=[],cues=[],calls=[],rests=[],pending=[];
+ const length=60/L.m.bpm,rows=SCORES[id];
+ if(rows.length*8!==N)throw Error('Wrong number of bars '+id);
+ function cue(at,tone,side,amp,rate){cues.push({at,tone,side,amp,rate})}
+ function call(at,stage,side,tag,tone,rate){
+  calls.push({at,side,tone,tag,stage});cue(at,tone,side,.88,rate)
+ }
+ const ahead=[0,1,1.44,1.55,1,4,2.35,1.22,1.46,1.12,1.38,1,1,4,1.36,1.57,2,1.52,1.56,1.54,1.32];
+ rows.forEach((row,j)=>{
+  const start=j*8,stage=stageNumber(id,start);
+  let sourceSide=j%2+1;
+  readProRow(row,L.echo,(beat,token,len=0)=>{
+   let at=start+beat,side=({L:1,R:2,B:3})[token]||0;
+   let lead=ahead[stage],tag='',other={};
+   if(token==='X'){
+    rests.push({at,side:0,len:0,end:at,tag:'rest',lead,stage,pre:at-lead});
+    cue(at,'buzz',0,.38,.91);return
+   }
+   switch(stage){
+    case 1:
+     if(token==='C'){
+      sourceSide=1+calls.length%2;
+      call(at,stage,sourceSide,'drum',sourceSide===1?'low':'high',sourceSide===1?.84:1);
+      return
+     }
+     tag='back';other.from=sourceSide;break;
+    case 2:
+     tag=token==='A'?'high':'low';lead=tag==='high'?2:1.5;break;
+    case 4:tag='inflate';break;
+    case 5:case 13:
+     call(at,stage,side,'model',stage===5?'wood':'high',stage===5?1:side===1?.72:1.38);
+     other.slot=beat*2;other.model=side;
+     if(side)side=3-side;
+     at+=4;tag='echo';break;
+    case 6:tag=len?'tube':'wave';break;
+    case 8:other.from=[1,2,4,6,7,9,11,12].includes(notes.length%13)?3-side:side;break;
+    case 9:tag=len?'noodle':beat%2?'onion':'egg';lead=len?1:1.12;break;
+    case 11:tag='door';break;
+    case 12:tag=beat%1?'purple':'orange';lead=beat%1?1.5:1;break;
+    case 14:tag='scratch';break;
+    case 15:tag=len?'brake':'turn';break;
+    case 16:tag='dark';break;
+    case 18:tag=len?'orbit':'star';break;
+    case 20:tag=len?'roll':'';break
+   }
+   const n={at,side,len,end:at+len,tag,lead,stage,...other};
+   if(!(beat>=0&&beat+len<8&&len>=0&&n.end<N))throw Error('Bad time '+id+' '+at);
+   n.i=notes.length;n.alt=(n.i+1)%2;n.pre=at-lead;
+   notes.push(n);
+   // Only the first prop in a run announces a launch. A throw never
+   // competes with a nearby playable attack, release or intentional rest.
+   const last=notes[n.i-1];
+   if(!last||at-last.end>=1||(stage===16&&at-last.at===.5)){
+    const effect=({2:'pop',4:'puff',11:'bell',12:'pat',16:'bell'})[stage];
+    if(effect)pending.push({at:at-Math.ceil(lead),tone:effect,side,rate:side===1?.76:1.14})
+   }
+  })
+ });
+ const occupied=[...notes.flatMap(n=>n.len?[n.at,n.end]:[n.at]),...cues.map(c=>c.at)];
+ for(let c of pending){
+  if(c.at<0||occupied.some(t=>Math.abs(c.at-t)*length<.18))continue;
+  cue(c.at,c.tone,c.side,.26,c.rate);occupied.push(c.at)
+ }
+ if(id===20)for(let i=16;i<N;i+=16)cue(i-.5,'whoop',0,.27,1.38);
+ // On fast runs the upcoming ring needs room to travel before each hit.
+ const sequence=notes.concat(rests).sort((a,b)=>a.at-b.at);
+ let fast=false;
+ sequence.forEach((n,i)=>{
+  n.before=n.at-(sequence[i-1]?.end??-2);
+  n.after=(sequence[i+1]?.at??N+2)-n.end;
+  if(n.before<.5)fast=true
+ });
+ const full=notes.reduce((a,n)=>a+1+(n.len>0),0);
+ return {id,L,N,length,notes,calls,cues:cues.sort((a,b)=>a.at-b.at),rests,full,hard:true,fast}
+}
+const HARD_BOOK=EXPERT.map((l,i)=>i?makeExpert(i):null);
+function levelFor(id,hard=challenge){return (hard?EXPERT:LEVELS)[id]}
+function chartFor(id,hard=challenge){return (hard?HARD_BOOK:BOOK)[id]}
+
+// Sections start at four-bar boundaries. Keep absolute beat positions so the
+// same stage, note identities, echoes and animation clocks are used in practice.
+function practiceChart(c,index){
+ const from=index*16,to=from+16,inside=n=>n.at>=from&&n.at<to;
+ if(!c.hard||!Number.isInteger(index)||index<0||to>c.N)throw Error('段落编号错误');
+ const notes=c.notes.filter(inside),full=notes.reduce((a,n)=>a+1+(n.len>0),0);
+ return {...c,N:to,notes,full,calls:c.calls.filter(inside),rests:c.rests.filter(inside),cues:c.cues.filter(inside)}
+}
+function stageForRun(r,b){
+ return stageNumber(r.id,clamp(b,r.origin||0,r.N-.0001))
+}
+function sectionTitle(id,k){
+ return id===20?LEVELS[REMIX[k]].title:'第 '+(k*4+1)+'–'+(k*4+4)+' 小节'
+}
+// Per-section feedback belongs to the latest full performance on this page.
+// No practice result or per-hit history is written into the player's save.
+const reviews=new Map();
+function sectionReview(r){
+ const rows=Array.from({length:r.N/16},(_,i)=>({i,full:0,lost:0,miss:0,perfect:0,extra:0,delta:0}));
+ for(const z of r.events){
+  const a=rows[clamp(floor(z.at/16),0,rows.length-1)];
+  if(z.q===-2){a.extra++;a.lost+=z.trap?.75:.46;continue}
+  a.full++;
+  if(z.q<1)a.miss++;
+  else {a.perfect+=z.q===3?1:0;a.delta+=abs(z.delta)}
+  a.lost+=z.q===3?0:z.q===2?.22:z.q===1?.54:1
+ }
+ let index=0;
+ for(let row of rows){
+  const prior=rows[index];
+  if(row.lost>prior.lost+.00001||abs(row.lost-prior.lost)<.00001&&row.delta>prior.delta)index=row.i
+ }
+ const answer={index,rows};reviews.set(r.id,answer);
+ return answer
+}
+
+
 // engine
 // The score is an event log so a bar may be replayed after a pause without
 // either losing earlier combos or awarding the same event twice.
-let run=null,loadingSeq=0,loadingId=1,lastResult=null,returnScene='home',jamAt=-100,selected=save.next,album=floor((selected-1)/5);
+let run=null,rival=null,loadingSeq=0,loadingId=1,lastResult=null,returnScene='home',jamAt=-100,selected=save.next,album=floor((selected-1)/5);
+// Versus owns two event logs and one audible transport. Scores from these
+// rounds are private to this match and never compete with solo records.
+let matchScore=[0,0,0],matchResult=null;
+function startRound(id,practice=false,part=-1,tempo=.78){
+ if(duelMode){
+  run=newRun(id,false,challenge);rival=newRun(id,false,challenge);
+  run.player=1;rival.player=2;rival.keys=new Map();matchResult=null
+ }else{run=newRun(id,practice,challenge,part,tempo);rival=null}
+}
+function playerPan(r){return r.player===1?-.58:r.player===2?.58:0}
+function playerFx(r,name,amp,pitch){
+ fx(name,r.player?amp*.61:amp,pitch,0,false,playerPan(r))
+}
 const pressed=new Map(),pointers=new Map(),dragPads=new Map();
-function windowFor(practice){return practice||prefs.assist?[.088,.174,.221]:[.064,.124,.164]}
-function newRun(id,practice=false){
- const chart=BOOK[id],rate=practice?.78:1;
- const r={id,practice,rate,chart,L:chart.L,N:chart.N,spb:chart.length/rate,events:[],notes:chart.notes.map(n=>({...n,h:0,r:0})),rests:chart.rests.map(n=>({...n,wrong:false})),b:-4,begin:0,frozen:0,clock:0,holding:null,pair:null,tip:null,hands:[-100,-100,-100,-100],lastFault:-9,lastBonus:-100,drift:0,fx:[],ended:false,
-  judge:windowFor(practice),usedAssist:!!prefs.assist};
+function windowFor(practice,hard=challenge){
+ if(practice)return [.088,.174,.221];
+ if(hard)return [.045,.090,.130];
+ return prefs.assist?[.088,.174,.221]:[.064,.124,.164]
+}
+function newRun(id,practice=false,hard=challenge,part=-1,tempo=.78){
+ const section=hard&&practice&&Number.isInteger(part)&&part>=0?part:-1;
+ const origin=section>=0?section*16:0;
+ const chart=section>=0?practiceChart(chartFor(id,true),section):chartFor(id,hard);
+ const rate=practice?(section>=0&&tempo===1?1:.78):1;
+ const r={id,practice,hard,section,origin,rate,chart,L:chart.L,N:chart.N,spb:chart.length/rate,events:[],notes:chart.notes.map(n=>({...n,h:0,r:0})),rests:chart.rests.map(n=>({...n,wrong:false})),b:origin-4,begin:origin,frozen:origin,clock:0,holding:null,pair:null,tip:null,hands:[-100,-100,-100,-100],lastFault:-9,lastBonus:-100,drift:0,fx:[],ended:false,
+  judge:windowFor(rate!==1,hard),usedAssist:!hard&&!!prefs.assist};
  recount(r);return r
 }
 function recount(r){
- let S=r.S={perfect:0,good:0,loose:0,miss:0,extra:0,trap:0,wrong:0,chain:0,longest:0,points:0,value:0,count:0,delta:0,measured:0,early:0,late:0};
+ let S=r.S={absError:0,perfect:0,good:0,loose:0,miss:0,extra:0,trap:0,wrong:0,chain:0,longest:0,points:0,value:0,count:0,delta:0,measured:0,early:0,late:0};
  for(let z of r.events)addScore(r,z)
 }
 function addScore(r,z){
@@ -1552,23 +2077,23 @@ function addScore(r,z){
    if(q===1){S.loose++;S.value+=.46}
    if(z.delta<-.03)S.early++;
    if(z.delta>.03)S.late++;
-   S.delta+=z.delta;S.measured++;S.longest=max(S.longest,++S.chain)
+   S.delta+=z.delta;S.absError+=abs(z.delta);S.measured++;S.longest=max(S.longest,++S.chain)
   }else{S.chain=0;S.miss++;if(z.reason==='wrong')S.wrong++}
  }
  S.points=clamp(round(S.value*100000/r.chart.full),0,100000)
 }
 function showHit(r,z){
  if(z.q>0){
-  if(r.S.chain>0&&r.S.chain%10===0){r.lastBonus=z.b;fx('bell',.55,1.2)}
+  if(r.S.chain>0&&r.S.chain%10===0){r.lastBonus=z.b;playerFx(r,'bell',.55,1.2)}
   // For an early hit put the prop on the pending pulse. With a long output
   // queue, keep a late confirmation soft so it cannot become a second pulse.
   const remaining=r.clock?r.clock+z.at*r.spb-acNow():0;
   const marked=prefs.metro&&prefs.guide>10;
   const gain=(z.q===3?1:.87)*(marked?1-.66*clamp((-remaining-.042)/.085):1);
-  actionSound(z.n.stage,z.n,z.part==='r'?'up':z.q===3?'perfect':'hit',gain,clamp(remaining,0,.095));
+  actionSound(z.n.stage,z.n,z.part==='r'?'up':z.q===3?'perfect':'hit',gain,clamp(remaining,0,.095),false,playerPan(r));
  }else{
   let gap=z.b-r.lastFault;r.lastFault=z.b;
-  if(gap>.21)fx(z.trap?'buzz':'miss',.78,.95)
+  if(gap>.21)playerFx(r,z.trap?'buzz':'miss',.78,.95)
  }
  r.tip=z;
  r.fx=r.fx.filter(s=>z.b-s.b<2.2);r.fx.push(z)
@@ -1594,14 +2119,15 @@ function wrongBeat(r,b,side,trap=false,reason='extra'){
  let z={b,at:b,q:-2,side,reason,trap};
  r.events.push(z);addScore(r,z);showHit(r,z)
 }
-function resetPads(){pressed.clear();pointers.clear();dragPads.clear();downBtn='';heldBtn=''}
+function resetPads(){pressed.clear();rival?.keys.clear();pointers.clear();dragPads.clear();downBtn='';heldBtn=''}
 function beatAt(r,stamp){return (heard(stamp)-r.clock)/r.spb}
-function padDown(token,side,stamp,override){
- let r=run;
- if(!r||scene!=='play'||r.ended||pressed.has(token))return;
- let b=override??beatAt(r,stamp);pressed.set(token,side);r.hands[side]=b;
+function padDown(token,side,stamp,override,player=1){
+ let r=player===2?rival:run;
+ const keys=r?.keys||pressed;
+ if(!r||scene!=='play'||r.ended||keys.has(token))return;
+ let b=override??beatAt(r,stamp);keys.set(token,side);r.hands[side]=b;
  if(b<r.begin-(r.begin?r.judge[2]:.06)/r.spb||b>=r.N-.14)return;
- let st=stageNumber(r.id,max(b,0)),L=LEVELS[st];
+ let st=stageForRun(r,b),L=LEVELS[st];
  if(!L.split)side=0;
  else if(!side)side=3;
  r.hands[side]=b;
@@ -1616,7 +2142,12 @@ function padDown(token,side,stamp,override){
   if(n.h||n.at<r.begin-.001)continue;
   const err=(b-n.at)*r.spb,d=abs(err);
   const match=n.side===0||n.side===3||n.side===side;
-  const cost=abs(err-bias*.78)+(match?0:.034)+(err<-.052?.046:0);
+  // A centred input must survive even if a neighbouring sixteenth was
+  // missed. Outside the perfect window keep the older matching note when
+  // the next one would be both early and inside the overlapping window.
+  const cost=r.hard
+   ? match&&d<=.045 ? d-1 : abs(err-bias*.78)+(match?0:.059)+(err<-.045?.091:0)
+   : abs(err-bias*.78)+(match?0:.034)+(err<-.052?.046:0);
   if(d<=limit&&cost<best){nearest=n;best=cost}
  }
  const pair=r.pair;
@@ -1624,7 +2155,7 @@ function padDown(token,side,stamp,override){
   if((b-pair.b)*r.spb<=.095&&((side===1&&pair.side===2)||(side===2&&pair.side===1)||side===3)){
    const n=pair.n;
    let q=judgeNote(r,n,'h',pair.b,0);
-   if(n.len&&q>0)r.holding={n,tokens:new Set([pair.token,token].filter(key=>pressed.has(key)))};
+   if(n.len&&q>0)r.holding={n,tokens:new Set([pair.token,token].filter(key=>keys.has(key)))};
    r.hands[3]=b;return
   }
   if(nearest===pair.n)return
@@ -1632,7 +2163,7 @@ function padDown(token,side,stamp,override){
  const n=nearest;
  if(n){
   if(n.side===3&&side!==3){
-   r.pair={n,side,b,token};fx('tap',.38,1.1);return
+   r.pair={n,side,b,token};playerFx(r,'tap',.38,1.1);return
   }
   if(n.side!==0&&n.side!==side){
    judgeNote(r,n,'h',b,-1,'wrong');return
@@ -1650,9 +2181,8 @@ function padDown(token,side,stamp,override){
  wrongBeat(r,b,side,false,L.echo&&mod(b,8)<4?'listen':'extra')
 }
 function padUp(token,stamp,override){
- if(!pressed.has(token))return;
- pressed.delete(token);
- let r=run;if(!r||scene!=='play'||r.ended)return;
+ const r=rival?.keys.has(token)?rival:run,keys=r?.keys||pressed;
+ if(!keys.delete(token)||!r||scene!=='play'||r.ended)return;
  let h=r.holding;
  if(!h||!h.tokens.has(token))return;
  h.tokens.delete(token);
@@ -1674,7 +2204,7 @@ function expire(r,b,force=false){
 }
 function scheduleList(r){
  let a=[],cb=r.begin;
- let count=cb===0?4:2;
+ let count=cb===r.origin?4:2;
  for(let k=0;k<count;k++)a.push({at:cb-count+k,tone:'count',rate:k===count-1?1.4:k?1:.8,amp:.97});
  for(let c of r.chart.cues)if(c.at>=cb-.0001)a.push(c);
  // One consistent, short attack exactly on each action. The release has a
@@ -1706,10 +2236,15 @@ function scheduleBeats(r){
   if(d>-.023)cueSound(q,max(d,0),when)
  }
 }
-function rewindToBar(r){
+function rewindToBar(r,other=null){
  const span=r.L.echo||r.id===20||r.id===16?8:4;
- let start=clamp(floor(max(r.frozen,r.begin,0)/span)*span,0,r.N-span);
- while(start>0&&r.notes.some(n=>n.at<start&&(n.end>=start||!n.h||n.len&&!n.r)))start-=span;
+ let start=clamp(floor(max(r.frozen,r.begin,0)/span)*span,r.origin,r.N-span);
+ const players=other?[r,other]:[r];
+ while(start>r.origin&&players.some(p=>p.notes.some(n=>n.at<start&&(n.end>=start||!n.h||n.len&&!n.r))))start-=span;
+ // A hold or an unresolved chord on either side may move the cut earlier.
+ for(const p of players)restoreLog(p,start)
+}
+function restoreLog(r,start){
  r.begin=start;
  for(let n of r.notes){
   if(n.at>=start){n.h=n.r=0;delete n.hAt;delete n.rAt}
@@ -1722,28 +2257,39 @@ function rewindToBar(r){
 }
 function playNow(buffer){
  const r=run;stopPreview();cutSong();resetPads();
- r.judge=windowFor(r.practice);r.usedAssist||=prefs.assist;
- let lead=r.begin?2:4;
+ r.judge=windowFor(r.rate!==1,r.hard);r.usedAssist||=!r.hard&&prefs.assist;
+ let lead=r.begin===r.origin?4:2;
  r.b=r.begin-lead;
  scheduleList(r);
  for(const name of new Set(r.sounds.map(q=>q.tone)))prop(name);
  let time=acNow()+.10;
  r.clock=time-r.b*r.spb;
+ if(rival){
+  rival.b=r.b;rival.clock=r.clock;rival.judge=r.judge.slice();
+  rival.usedAssist=r.usedAssist
+ }
  live=musicVoice(r.id,buffer,r.clock+r.begin*r.spb,r.begin*r.chart.length,r.rate,1,false,.003);
+ if(r.section>=0){
+  // End on the bar line, even when the original recording continues.
+  const until=r.clock+r.N*r.spb;
+  live.gain.gain.setValueAtTime(1,until-.035);
+  live.gain.gain.linearRampToValueAtTime(0,until);
+  live.source.stop(until+.004)
+ }
  transition('play');scheduleBeats(r);
- announce(r.L.title+'。'+r.L.rule)
+ announce((rival?'双人对战。':'')+(r.hard?'挑战。':'')+r.L.title+'。'+r.L.rule)
 }
-async function beginSong(id=selected,practice=false,resuming=false){
+async function beginSong(id=selected,practice=false,resuming=false,part=-1,tempo=.78){
  if(!(id>=1&&id<=20)||!unlockSound())return;
  stopPreview();cutSong();resetPads();let seq=++loadingSeq;loadingId=id;
  selected=id;album=floor((id-1)/5);
- if(!resuming)run=newRun(id,practice);else rewindToBar(run);
+ if(!resuming)startRound(id,practice,part,tempo);else rewindToBar(run,rival);
  transition('loading');
  try{
   if(audioCtx.state!=='running')await audioCtx.resume();
   const buffer=await recordBuffer(id);
   if(scene!=='loading'||seq!==loadingSeq)return;
-  if(document.hidden){run.frozen=run.begin;transition('pause');return}
+  if(document.hidden){run.frozen=run.begin;if(rival)rival.frozen=run.begin;transition('pause');return}
   if(audioCtx.state!=='running')throw Error('no audio');
   playNow(buffer)
  }catch(e){
@@ -1753,31 +2299,48 @@ async function beginSong(id=selected,practice=false,resuming=false){
 }
 function pauseGame(){
  if(scene!=='play'||!run)return;
- run.frozen=run.b;cutSong();resetPads();transition('pause');announce('演出暂停')
+ run.frozen=run.b;if(rival)rival.frozen=run.b;cutSong();resetPads();transition('pause');announce(rival?'对战暂停':'演出暂停')
 }
 function resumeGame(){if(run)beginSong(run.id,run.practice,true)}
-function retry(){beginSong(run?.id||selected,run?.practice||false)}
+function retry(){beginSong(run?.id||selected,run?.practice||false,false,run?.section??-1,run?.rate)}
+function switchPractice(){
+ if(!run||rival)return;
+ if(run.section>=0)beginSong(run.id,true,false,run.section,run.rate===1?.78:1);
+ else beginSong(run.id,!run.practice)
+}
+function finishDuel(){
+ for(const r of [run,rival]){r.ended=true;expire(r,r.N,true)}
+ const delta=run.S.points-rival.S.points,winner=delta===0?0:delta>0?1:2;
+ matchScore[winner]++;
+ matchResult={winner,delta:abs(delta),wins:matchScore.slice()};
+ cutSong();resetPads();transition('result');
+ if(max(run.S.points,rival.S.points)>=65000)applause();else fx('tap',.83,.82);
+ announce(run.L.title+'。'+(winner?winner+'P 获胜。':'平局。')+'1P '+run.S.points+' 分，2P '+rival.S.points+' 分。')
+}
 function finishGame(){
  const r=run;if(!r||r.ended)return;
+ if(rival){finishDuel();return}
  r.ended=true;expire(r,r.N,true);
  let S=r.S,fc=S.longest===r.chart.full&&!S.extra;
- let record=!r.practice?finishRecord(r.id,S.points,S.longest,fc):{};
- lastResult={...S,id:r.id,practice:r.practice,assisted:r.usedAssist,stars:medal(S.points),grade:letter(S.points),fc,...record};
+ let record=!r.practice?finishRecord(r.id,S.points,S.longest,fc,r.hard):{};
+ const review=r.hard&&!r.practice?sectionReview(r):null;
+ lastResult={...S,id:r.id,hard:r.hard,section:r.section,rate:r.rate,full:r.chart.full,review,practice:r.practice,assisted:r.usedAssist,stars:medal(S.points),grade:letter(S.points),fc,...record};
  cutSong();resetPads();transition('result');
  if(S.points>=65000)applause();
  else fx('tap',.83,.82);
- announce(r.L.title+'完成，得分 '+S.points+'。'+lastResult.stars+' 颗星。')
+ announce((r.practice?'练习。':r.hard?'挑战。':'')+r.L.title+'完成，得分 '+S.points+'。'+lastResult.stars+' 颗星。')
 }
 function advanceGame(){
  let r=run;
  if(audioCtx?.state!=='running'){if(t-modeSince>.55)pauseGame();return}
  const audible=beatAt(r);
  r.b=max(r.b,audible+displayAhead()/r.spb);scheduleBeats(r);expire(r,audible);
+ if(rival){rival.b=r.b;expire(rival,audible)}
  if(audible>=r.N+.67)finishGame()
 }
-function newDemo(id){
- const c=BOOK[id];
- return {id,chart:c,L:c.L,N:c.N,spb:c.length,notes:c.notes,rests:c.rests,b:0,hands:[-10,-10,-10,-10],holding:null,demo:true,begin:0,S:{chain:0,points:0}}
+function newDemo(id,hard=challenge){
+ const c=chartFor(id,hard);
+ return {id,hard,chart:c,L:c.L,N:c.N,spb:c.length,notes:c.notes,rests:c.rests,b:0,hands:[-10,-10,-10,-10],holding:null,demo:true,begin:0,S:{chain:0,points:0}}
 }
 let demo=null;
 function updateDemo(){
@@ -1936,7 +2499,7 @@ function startRange(r,st,b){
  return {start,end}
 }
 function stageState(r,b){
- let st=stageNumber(r.id,b),L=LEVELS[st],{start,end}=startRange(r,st,b);
+ let st=stageForRun(r,b),L=levelFor(st,r.hard),{start,end}=startRange(r,st,max(r.origin||0,b));
  let ns=r.notes.filter(n=>n.at>=start&&n.at<end&&n.at<=b+9&&n.end>b-8);
  let rests=r.rests.filter(n=>n.at>=start&&n.at<end&&n.at<=b+8&&n.end>b-5);
  let cues=r.chart.calls.filter(c=>c.at>=start&&c.at<end&&c.at<=b+3&&c.at>b-8.25);
@@ -1962,12 +2525,12 @@ function stageState(r,b){
  pose.mark=stageMark(pose);return pose
 }
 function renderStage(r,x,y,w,h,kind='full',override){
- const full=kind==='full';
+ const full=kind==='full',dueling=kind==='duel';
  const b=override??r.b,p=stageState(r,b);
- const height=full?max(360,h-((portrait?362:265))):h;
+ const height=dueling?h-335:full?max(360,h-(portrait?362:265)):h;
  const frameWidth=[0,1088,1050,1026,1110,1170,1010,1030,1170,1110,1130,1160,1100,1100,1050,1080,1155,1030,1030,1020,1130][p.st];
- const sc=min(w/(portrait&&full?frameWidth:1260),height/500);
- let cx=x+w/2,cy=y+(full?(portrait?h*.455:(h-80)*.5):h*.5);
+ const sc=min(w/(portrait&&full||dueling?frameWidth:1260),height/500);
+ let cx=x+w/2,cy=y+(dueling?(h-70)*.5:full?(portrait?h*.455:(h-80)*.5):h*.5);
  const X=ceil(w/(sc*2))+16,Y=ceil(max(cy-y,y+h-cy)/sc)+22;
  g.save();g.beginPath();g.rect(x,y,w,h);g.clip();
  place(cx,cy,sc);
@@ -1986,16 +2549,18 @@ function renderStage(r,x,y,w,h,kind='full',override){
 // for a delayed miss to expire before showing the next half-beat.
 function stageMark(p){
  const {r,b,active,status}=p;
- const linger=.071/r.spb;
  for(const n of p.all){
+  const gap=n.len&&b<n.at+.079/r.spb?n.len:n.after;
+  const linger=r.hard?min(.06/r.spb,gap*.24):.071/r.spb;
   if(n.at<r.begin-.00001||n.end<b-linger)continue;
   const stop=n.tag==='rest',up=!!n.len&&n.at<b-linger;
   if(up&&active!==n&&!(status(n)>0&&status(n,'r')>0&&n.end>=b-linger))continue;
   const at=up?n.end:n.at,d=at-b,seconds=d*r.spb;
   const side=n.side,hold=!!n.len&&!up;
-  const span=clamp(.63/r.spb,1.04,1.42);
+  const baseSpan=clamp(.63/r.spb,1.04,1.42);
+  const span=r.hard?min(baseSpan,max(.25,(up?n.len:n.before)*.87)):baseSpan;
   const focus=d<=span||up;
-  const contact=seconds<=.032&&seconds>=-.071;
+  const contact=seconds<=(r.hard?.023:.032)&&d>=-linger;
   const v=clamp(d/span);
   return {n,at,side,d,seconds,up,stop,hold,focus,contact,v,span,
    fill:up?clamp((b-n.at)/n.len):0,
@@ -2085,7 +2650,7 @@ function drawTargets(p){
 function cueInstruction(p){
  const q=p.mark;
  if(!q||!q.focus)return '';
- if(q.stop)return '红叉  ·  停一拍';
+ if(q.stop)return p.r.hard?'红叉  ·  跳过':'红叉  ·  停一拍';
  let L=p.L,s=q.side,d=q.d;
  const who=s===1?'左':s===2?'右':s===3?'合':'';
  if(q.contact){
@@ -2103,10 +2668,12 @@ function cueInstruction(p){
   if(p.st===6)return '长浪  ·  准备按住 '+q.n.len+' 拍';
   return (s===3?'合拍':s===1?'左边':s===2?'右边':'')+'按住 '+q.n.len+' 拍'
  }
+ if(p.st===1&&p.r.hard&&q.n.before<=1)return '接着敲！';
  if(p.st===1)return d>.75?'听同伴敲':'下一拍接鼓';
  if(p.st===2)return '白圈收拢时接住';
  if(p.st===6)return '浪标进黄圈就跳';
  if(p.st===7)return '对准黄圈拍照';
+ if(p.st===12&&p.r.hard)return q.n.tag==='purple'?'紫球  ·  抓反拍':'橙球  ·  跟正拍';
  if(p.st===12)return q.n.tag==='purple'?'紫球  ·  慢半拍':'橙球  ·  跟正拍';
  if(p.st===16)return d>1?'数两拍':'等白圈合拢';
  if(p.st===9)return '点按撒料';
@@ -2160,7 +2727,7 @@ stage(1,p=>{
  drummer(0,-20,.86,b,'phones',RED,state,{hit,arms,side,look:(p.p?.from===1?-1:1)*clamp(dist-.36)*.32});
  if(dist<1&&dist>0)for(let j of [-1,1])glints(164*j,44,20+7*clamp(1-dist),INK,j>0?0:PI);
  if(elapsed<.75)starBurst(0,38,123,elapsed);
- if(b>=0&&b<7.75&&p.r.id===1){
+ if(b>=0&&b<7.75&&p.r.id===1&&!p.r.hard){
   let q=mod(b,2),up=q>.25&&q<1.66;
   let off=up?0:(cues.filter(n=>n.at<=b).at(-1)?.side===2?1:-1)*374;
   actionChip(off,up?171:145,up?'你敲':'先听',up?YELLOW:WHITE,26,.03)
@@ -2817,7 +3384,7 @@ stage(12,p=>{
    if(v>1){px=-178-99*d;py=54-d*269}
   }
   basketBall(px,py,.88,v*3,purple);
-  if(purple&&d>.1)actionChip(px,py-71,'半拍',WHITE,22)
+  if(purple&&d>.1&&(!p.r.hard||n===p.p))actionChip(px,py-71,p.r.hard?'反拍':'半拍',WHITE,22)
  }
  if(goalAge>0&&goalAge<.84)starBurst(400,-65,127,goalAge,YELLOW)
 });
@@ -3283,47 +3850,605 @@ stage(20,(p,{X,Y})=>{
 
 
 // encore
-// On the 32:9 display a second, synchronized stage carries large cues. It
-// accepts identical inputs, so either seat can perform without crossing a seam.
+// On a panoramic solo screen the far half is a companion scene, never
+// another input surface. All motion shares the main audio beat and events.
+const SCENES=['','鼓手看台','果酱面包房','小鸭水乐团','热气球巡游','森林合唱团',
+ '海豚追浪','海边暗房','空中邮差','深夜拉面摊','落日沙锤',
+ '猫咪专列','空中接力','霓虹舞池','唱片乐队','并肩飞驰',
+ '连星成图','新机出厂','火箭升空','雷云发电站','星光谢幕'];
+const wings=[];
+function wing(id,painter){wings[id]=painter}
+function sideSwap(){
+ if(!wide||duelMode)return;
+ prefs.swap=!prefs.swap;persist();dirty=true;
+ announce(prefs.swap?'操作区已换到右屏':'操作区已换到左屏')
+}
+function swapButton(x,y,w=217){
+ btn('swap','换屏',x,y,w,68,WHITE,sideSwap,{ico:'swap',size:30,r:34,shadow:5,is:21})
+}
+function wingBack(s,frame){
+ const {X,Y}=frame;
+ switch(s){
+ case 6:
+  beach(frame,grad(0,-304,0,121,'#48d4fc','#fef6bb'),'#23c7cf',null,null);
+  place(447,47,.94);
+  poly([-56,0,-33,-159,31,-159,56,0],PAPER,INK,6);
+  poly([-42,-80,-37,-110,38,-110,43,-80],RED);
+  poly([-50,-24,-46,-53,47,-53,51,-24],RED);
+  pill(0,-152,98,16,RED,INK,5);
+  box(-30,-209,60,48,6,YELLOW,INK,6);
+  poly([-46,-209,0,-246,46,-209],RED,INK,5);
+  disc(0,-243,7,GOLD,INK,4);
+  seg(0,-207,0,-161,INK,6);
+  oval(0,-1,114,18,GOLD,INK,5);pop();
+  break;
+ case 8:beach(frame,'#9cf1f6','#19bace',null,null);break;
+ case 11:
+  rect(-X,-Y,2*X,2*Y,grad(0,-305,0,285,'#242351','#987ed9','#faa29a'));
+  twinkles(-X,-Y,2*X,Y-60,46);disc(312,-165,111,'#ffd690');
+  horizon(126,'#6963a5','#423979','#c4f4ff');
+  rect(-X,138,X*2,Y,INK);
+  tileStrip(-X,202,2*X,19,24,YELLOW,INK);break;
+ case 15:
+  rect(-X,-Y,2*X,2*Y,grad(0,-344,0,99,'#241942','#8549cf','#ff81b0'));
+  twinkles(-X,-Y,2*X,Y-100,33);
+  disc(-327,-134,142,'#ff8983');
+  place(-327,-134);g.beginPath();g.arc(0,0,142,0,TAU);g.clip();
+  for(let k=0;k<6;k++)rect(-144,-47+31*k,288,3+3*k,'#7834a5');
+  pop();
+  horizon(80,'#5e388d','#332955','#ffd565');
+  rect(-X,80,2*X,Y,'#24223f');seg(-X,124,X,124,'#ffa5d6',11);break;
+ case 16:space(frame,'#13153e','#7b39ba');break;
+ case 18:space(frame,'#262072','#d14b99');break;
+ default:backdrops[s](frame)
+ }
+}
+function wingSplash(x,y,s,t,c=WHITE){
+ if(t<0||t>1)return;
+ place(x,y,s);
+ alpha(1-t*t);
+ for(let i=0;i<7;i++){
+  let d=i-3,r=8+7*rnd(i+21);
+  oval(d*(10+t*47),-4*t*(1-t)*(84+68*rnd(i+94))+t*31,r,r*1.6,c,INK,3,d*.31)
+ }
+ pop();pop()
+}
+function flyingNotes(b,x,y,w,col=YELLOW){
+ for(let i=0;i<7;i++){
+  let t=frac(b*.26+i/7),u=(.5-t)*188;
+  let xx=x+w*(rnd(i+301)-.5)+28*sin(t*PI*2);
+  place(xx,y+u,1,sin(b+i)*.32);
+  alpha(min(t*8,(1-t)*7));musicSign(0,0,24-8*t,i%2?WHITE:col,.03,i%3===0,INK,3.6);pop();pop()
+ }
+}
+function cheerFans(b,X,y,c){
+ for(let i=-ceil(X/112);i<=ceil(X/112);i++){
+  let dy=24*sin(.67*i+b*PI),x=i*112,d=sin(b*PI*.5+i*.59);
+  disc(x,y+dy+106,84,c,INK,5);oval(x-22,y+dy+58,6,11,INK);oval(x+22,y+dy+58,6,11,INK);
+  place(x-41,y+dy+71,1,d*.47);
+  pill(0,-43,21,107,[YELLOW,SKY,PINK,MINT][mod(i,4)],INK,5);
+  seg(-4,-82,-4,-34,'#ffffffd2',5);
+  disc(1,0,17,WHITE,INK,4);pop()
+ }
+}
 function encorePanel(p,x,w,h){
- let {r,b,u,L,active}=p,score=callResult(p),idx=(floor(max(0,b)/8)+r.id)%3;
+ const {r,st,b,u}=p,sc=min(w/1260,max(360,h-265)/500);
+ const cx=w*.5,cy=(h-80)*.5,X=ceil(w/(2*sc))+16,Y=ceil(max(cy,h-cy)/sc)+22;
+ const hitAge=min(p.elapsed,p.pp),reaction=kick(hitAge,.7),beat=sin(b*PI);
+ let heat=clamp(r.S.chain/18),last=p.prev?.side||0;
+ let j=kick(p.lastBad,.78),picked=p.prev?.i||0;
+ let v={...p,sc,X,Y,hitAge,reaction,beat,heat,j,picked,last};
  place(x,0);g.beginPath();g.rect(0,0,w,h);g.clip();
- const color=L.c;
- rect(0,0,w,h,INK);rays(w/2,h*.41,w,16,'#342654',.04*sin(b*.18));
- twinkles(0,0,w,h*.76,44,[WHITE,LILAC,color]);
- let gap=w*.372;
- for(let i of [-1,1]){
-  let xx=w*.5+gap*i;
-  poly([w*.5+i*w*.32,-5,xx-178,h*.72,xx+178,h*.72],i===1?'#ffa3dc28':'#76ebff2f');
-  oval(xx,h*.686,166,42,color,INK,5);
-  speaker(xx,h*.548,.73,b,i*.08,VIOLET);
-  dance(xx,h*.315,.95,i===-1?['mush','duck','leaf'][idx]:['sail','knit','bunny'][idx],b,{state:p.elapsed<.4?'happy':'',look:-i*.38,hop:20})
+ place(cx,cy,sc);
+ memo('side'+st+'_'+X+'_'+Y,-X,-Y,2*X,2*Y,min(1.6,max(.61,D*sc),sqrt(2850000/(4*X*Y))),()=>wingBack(st,{X,Y,p,sc,kind:'extra'}));
+ wings[st](v);
+ if(!prefs.reduced&&p.b>=0&&p.b-r.lastBonus<2.2){
+  const dt=p.b-r.lastBonus;
+  for(let k=0;k<34;k++){
+   let xx=(rnd(k+74)*2-1)*X,yy=-Y-18+dt*(246+286*rnd(k+7));
+   place(xx+19*sin(dt*4+k),yy,1,dt*3+k);
+   box(-6,-13,12,26,2,[PINK,MINT,WHITE,YELLOW][k%4],INK,3);pop()
+  }
  }
- for(let i=0;i<39;i++){
-  let v=sin(b*PI*.52+i*.58)*.5+.5,k=u*rnd(i*5+3);
-  let hi=18+52*v+45*k;box((i+.1)*w/39,h*.748-hi,w/39*.72,hi,6,i%3===0?color:i%3===1?PINK:SKY)
- }
- let cx=w*.5;
- beatMeter(cx,67,68,b);
- if(p.r.id===20)actionChip(183,56,id2(min(10,1+floor(max(0,b)/16)))+' / 10  '+L.title,color,24);
- else{icon('music',60,51,23,YELLOW);words(L.title,100,51,28,WHITE,w*.22,'left')}
- orb('pause2','暂停演出',w-58,57,32,'pause',pauseGame);
- orb('swap','舞台换边',w-144,57,32,'swap',()=>{prefs.swap=!prefs.swap;persist()},color);
- const inCount=r.begin>b;
- let centerY=h*.373;
- place(cx,centerY,1,-.048);
- let shown=inCount?String(min(4,ceil(r.begin-b))):score?.str||L.tag;
- let sz=inCount?172:shown.length>=4?94:122;
- sticker(shown,0,-36,sz,score?.c||color,min(660,w*.43),18,WHITE===color?RED:INK);
  pop();
- pill(cx,centerY+83,418,79,INK,WHITE,5);
- num(r.S.chain,cx-29,centerY+78,61,YELLOW,204,'right');
- head('连击',cx+52,centerY+82,37,WHITE);
- type(currentPrompt(p),cx,h*.61,36,WHITE,{stroke:INK,sw:9,fit:w*.52});
- if(prefs.rail)rail(p,cx,h-179,min(968,w*.75),1.14);
- pads(p,cx,h-68,min(940,w*.73),82,false,x);
+ // A single swap button and a small title leave the stage unobstructed.
+ const tw=256;
+ pill(34+tw/2,60,tw,58,INK,WHITE,4);
+ record(70,59,24,p.L.c,b*.55);
+ head(SCENES[st],176,59,25,WHITE,176);
+ swapButton(w-130,59,185);
  pop()
 }
+// The second screen continues each stage's little story. All figures are
+// articulated in canvas space, with pose changes driven by real judgments.
+wing(1,({b,u,beat,state,hitAge,reaction,X,heat})=>{
+ for(let i of [-1,1]){
+  speaker(i*499,28,.84,b,.08*i,BLUE);
+  shade(i*335,162,115);
+  const strike=kick(frac((b+(i<0?1:0))*.5)*2,.57);
+  drummer(i*327,11,.81,b,i<0?'mush':'leaf',i<0?MINT:SKY,heat>.3?'happy':'',{hit:strike,side:i<0?1:0,arms:[strike,.22+.1*beat]})
+ }
+ cymbal(147,-49,1.05,reaction,.14);
+ drummer(-23,0,1.18,b,'phones',RED,state,{hit:max(reaction,u*.58),side:floor(b)%2,arms:[.27+.52*reaction,.28+.42*u]});
+ if(hitAge<.6)thwack(27,-155,1.25*reaction+.68,-.14);
+ flyingNotes(b,0,-133,948,SKY);
+ cheerFans(b,X,185,'#754a9d');
+});
+function jamJar(x,y,s,c){
+ place(x,y,s);
+ box(-59,-40,118,125,23,c,INK,6);
+ box(-49,-24,98,83,10,PAPER,INK,4);
+ star(0,16,32,c,INK,4);pill(0,-42,134,36,YELLOW,INK,5);
+ for(let j=-2;j<=2;j++)seg(22*j,-51,22*j,-33,GOLD,5);
+ pop()
+}
+wing(2,({b,X,u,j,state,heat,reaction,picked,combo,hitAge})=>{
+ for(let i of [-1,1])jamJar(i*466,-15+6*u,1.36,i<0?RED:VIOLET);
+ const k=combo%6;
+ dance(280,-28,1.23,'chef',b,{state,look:-.6,hands:[[-131,17-57*reaction],[98,28]]});
+ oval(-113,44,250,44,INK);oval(-113,33,252,42,WHITE,INK,6);
+ for(let i=0;i<k;i++){
+  place(-113+sin(b*1.25+i)*7,-8-i*43,1.35,.032*sin(b+i),.67);
+  baguette(0,0,1,.02,true,i%2);pop()
+ }
+ const v=clamp(hitAge/.65);
+ if(v<1){
+  let x=-X+v*(X-100),y=-125-jump(v,1)*128-43*k*v+102*v;
+  baguette(x,y,1.25,1.8*(1-v),true,!!(picked%2));
+  glints(x-111,y+14,28,YELLOW,PI)
+ }
+ for(let t=-1;t<2;t++)seg(-X,209+t*64,X,209+t*64,INK,12);
+ for(let i=-5;i<=5;i++){
+  const x=i*189+mod(b*64,189);
+  box(x-89,126,178,151,19,TANG,INK,6);disc(x,201,43,WHITE,INK,6);
+  disc(x,201,24,INK);seg(x,201,x+21*cos(b*2),201+21*sin(b*2),GOLD,7);
+  baguette(x,94-19*u,1.04,(j?.2:.074)*sin(b+i),heat>.25,i%3===0)
+ }
+});
+function duckling(x,y,s,turn,b,happy){
+ place(x,y,s*turn,.08*sin(b*PI),s);
+ path('M-74 10Q-101 -31 -81 -26L-38 -12Q-2 -53 50 -8Q81 5 70 44Q17 92 -54 48Z',YELLOW,INK,6);
+ disc(23,-31,52,YELLOW,INK,6);oval(-27,24,44,19,GOLD,INK,5,.14);
+ pill(79,-18,61,23,TANG,INK,5);
+ if(happy)arc(42,-36,11,PI,TAU,INK,6);else disc(41,-38,8,INK);
+ oval(19,-16,13,8,RIGHT);
+ seg(-27,-20,-24,-4,YELLOW,9);pop()
+}
+wing(3,({b,beat,X,Y,hitAge,last,reaction,heat})=>{
+ for(let k=0;k<51;k++){
+  let x=rnd(k+44)*X*2-X,y=-Y+mod(b*218+1070*rnd(k+54),Y+183);
+  seg(x,y,x-11,y+23,'#fffef6be',4)
+ }
+ for(let i of [-1,1]){
+  let dir=i<0?1:2,on=last===dir?qHop(hitAge):0;
+  let x=343*i,y=122-on*124-12*beat*i;
+  umbrella(x,y-173,.94,laneColor(dir),i*.1+on*.08);
+  duckling(x,y,1.25,-i,b,heat>.15||on>.1);
+  if(last===dir)wingSplash(x,161,1.16,hitAge)
+ }
+ skyCloud(0,88,2.03,WHITE);
+ dance(0,-14,1.12,'duck',b,{state:heat>.2?'happy':'',look:last===1?-.5:.5,hop:16+reaction*36});
+ waveFill(-X,186,X*2,Y,109,26,'#1c9fdb',INK,6,-67*b);
+ waveFill(-X,225,X*2,Y,127,30,'#5ee0eb',INK,6,85*b);
+ for(let d=-4;d<=4;d++)oval(175*d-29*beat,266+16*sin(b*PI+d),70,13,null,'#fff9',6)
+});
+function qHop(age){return age>=0&&age<.77?sin(PI*age/.77):0}
+wing(4,({b,u,beat,active,state,pp,heat,X,Y,hitAge})=>{
+ for(let j=0;j<7;j++){
+  const t=frac(j/7+b*.049),x=(j%2?1:-1)*(315+184*rnd(j+64))+23*sin(4*t+j);
+  let y=Y+166-t*(2*Y+335);
+  curve([x,y+54,x-36,y+126,x+beat*16,y+188],INK,4);
+  balloon(x,y,63+32*rnd(72+j),[MINT,GOLD,BLUE,LEAF,WHITE][j%5],1)
+ }
+ const lift=active?clamp((b-active.at)/active.len):kick(pp,1.8);
+ place(0,56+19*beat-72*lift,.89,-.04*beat);
+ for(let i of [-1,1])seg(106*i,124,157*i,-132,INK,8);
+ for(let i of [-1,1])balloon(i*138,-126,104+14*lift,i<0?SKY:MINT,heat>.2);
+ balloon(0,-162,125+18*lift,YELLOW,true);
+ dance(0,68,1.01,'bunny',b,{state,look:beat*.56,hop:11+23*lift});
+ path('M-139 120L-110 234L110 234L139 120Z','#e57c3c',INK,7);
+ for(let i=-2;i<=2;i++)seg(i*48,131,i*41,227,GOLD,9);
+ pill(0,129,298,42,RED,INK,7);star(0,175,41,YELLOW,INK,6);
+ pop();
+ for(let i of [-1,1])skyCloud(i*(435+47*beat),223,2.44,WHITE);
+ if(pp<1)for(let i of [-1,1])starBurst(i*191,44,112,pp,SKY)
+});
+wing(5,({b,local,u,hitAge,state,X,heat})=>{
+ const listen=local<4;
+ for(let i=-2;i<=2;i++){
+  const t=mod(b-i*.43,4),k=jump(t,.94),x=i*210;
+  shade(x,171,95);
+  littleMushroom(x,85-k*88,1.28+[.1,.6,.4][abs(i)]*k,[MINT,RED,YELLOW,SKY,PINK][i+2],k>.2)
+ }
+ for(let i of [-1,1]){
+  const x=i*242,y=-69+13*sin((b+i)*PI);
+  place(x,y,.85,(listen?-1:1)*.23*i);
+  pal(0,0,1.12,i>0?'mush':'phones',{state,look:-i*.61,hands:[[-116,-11-u*59],[106,23-u*63]],tint:MINT});pop()
+ }
+ for(let i=0;i<6;i++){
+  const v=frac(b*.3+i/6),x=(listen?1:-1)*(v-.5)*373;
+  musicSign(x,-53-sin(v*PI)*116,19+9*u,WHITE,.04,!!(i%2),INK,4)
+ }
+ if(hitAge<.66)starBurst(0,62,181,hitAge,YELLOW);
+ cheerFans(b,X,228,'#1a8b79')
+});
+function dolphin(x,y,s,angle,b,c=SKY){
+ place(x,y,s,angle);
+ place(-102,21,1,.35*sin(b*PI+.3));
+ path('M15 -19Q-45 -58 -78 -36Q-68 -7 -31 6Q-62 26 -67 60Q-15 61 18 14Z',c,INK,7);
+ pop();
+ path('M-125 15Q-59 -13 -87 -83Q-56 -80 -23 -53C42 -138 151 -73 128 -25Q177 -41 158 -9C119 51 30 70 -51 25L-107 42Z',c,INK,7);
+ path('M-112 34Q-50 9 -4 16Q78 24 149 -10Q93 64 -40 27L-103 41Z',WHITE);
+ path('M-2 2Q-31 32 -44 57Q-7 64 24 15',c,INK,6);
+ oval(81,-45,12,18,INK);disc(85,-52,5,WHITE);
+ oval(55,-22,17,8,PINK);curve([91,-17,109,4,148,-14],INK,5);
+ curve([-4,-58,21,-82,52,-75],WHITE,7);
+ pop()
+}
+wing(6,({b,u,state,active,X,Y,ns,hit,age,heat})=>{
+ // Overlapping hits can extend a leap, but never reset a dolphin in midair.
+ const leaps=[0,0,0],splashes=[];
+ for(const n of ns){
+  for(const part of n.len?['h','r']:['h']){
+   const t=age(n,part);if(!hit(n,part)||t<0||t>1.83)continue;
+   const lane=mod(n.i+1+(part==='r'?1:0),3);
+   leaps[lane]=max(leaps[lane],jump(t,1.24));
+   splashes.push({lane,t})
+  }
+ }
+ for(let j=0;j<3;j++){
+  const phase=TAU*(b/3+j/3),arc=(1-cos(phase))*.5;
+  const x=(j-1)*393-49*cos(phase*.5+j),k=leaps[j];
+  const base=j===1?132:108,boost=j===1?211:275;
+  const y=154-lerp(base*arc,boost+19*heat,k);
+  const tilt=-.49*sin(phase)+.12*cos(phase*1.5);
+  shade(x,168,80+35*k,11);
+  dolphin(x,y,j===1?.93:.78,tilt,b+j,[SKY,BLUE,'#93b0ff'][j]);
+  if(j===1){
+   place(x-11,y-12,1,tilt);
+   pal(-5,-127,.72,'sail',{state,look:.52,hands:[[-116,-31-39*k],[107,-4-63*k]]});pop()
+  }
+  if(k>.3)glints(x+110,y-72,27+14*u,YELLOW,-1.2)
+ }
+ waveFill(-X,173,2*X,Y+89,138,36,'#3684ec',INK,6,-b*84);
+ for(const {lane,t} of splashes){
+  const x=(lane-1)*393;
+  wingSplash(x-83,164,.75,t*1.9);
+  wingSplash(x+83,181,.77,(t-1.12)*1.73)
+ }
+ waveFill(-X,217,2*X,Y+100,143,32,'#2363cc',INK,6,-b*116);
+ for(let j=0;j<16;j++)pill(mod(j*166-b*127,2*X)-X,235+64*rnd(j),35+48*rnd(j+12),6,'#a8ebff');
+ if(active)for(let k=0;k<5;k++){
+  let v=frac(b/1.47+k*.2),q=33*sqrt(v);
+  disc(X*.62+sin(v*11+k)*90,207-417*v,q,'#ffffff3a',WHITE,4);disc(X*.62+sin(v*11+k)*90-q*.3,207-417*v-q*.4,q*.18,WHITE)
+ }
+});
+function instantPhoto(x,y,s,t,kind,smile){
+ place(x,y,s,t);
+ panel(-119,-136,238,274,8,WHITE,6,7);
+ g.save();g.beginPath();g.rect(-102,-119,204,188);g.clip();
+ rect(-103,-120,206,196,['#ffac66','#6fe6fd','#ffbfdc','#a99aff'][kind]);rays(0,4,245,14,'#ffffff42');
+ if(kind===1||kind===2)pal(0,7,1,kind===1?'straw':'duck',{state:smile?'happy':'',look:-.33,tilt:-.18});
+ if(kind!==2)crab(kind===1?50:0,kind===1?46:-14,kind===1?.67:.94,smile?.85:.21,smile);
+ pop();box(-102,-119,204,188,1,null,INK,4);
+ for(let k=-1;k<=1;k++)star(42*k,104,14,smile?YELLOW:PINK,INK,3,k*.15);pop()
+}
+wing(7,({b,u,beat,heat,state,picked,hitAge,combo,rests})=>{
+ const danger=rests.some(n=>abs(n.at-b)<.61);
+ for(let i=-1;i<=1;i++){
+  const Y=-68+abs(i)*42+12*sin(b*1.82+i*2);
+  instantPhoto(i*345,Y,i===0?1.32:.97,.115*i+beat*.043,mod(picked+i+4,4),heat>.16||!i)
+ }
+ for(let i of [-1,1])crab(i*(364+beat*39),207-33*u,1.24,b,combo>2);
+ if(danger)urchin(0,194,1.3,b);else camera(0,186,1.66,kick(hitAge,.48));
+ if(hitAge<.4&&!prefs.reduced)starBurst(0,-116,198,hitAge,WHITE);
+});
+function postPlane(x,y,s,b){
+ place(x,y,s,.06*sin(b*PI));
+ path('M-110 0L-202 -73L-230 -69L-218 9L-91 34Z',RED,INK,6);
+ pal(-5,-22,.74,'mail',{look:.56,state:'happy'});
+ path('M-205 -4Q-45 6 13 -28Q142 -64 156 -3Q145 63 -32 57Z',YELLOW,INK,7);
+ path('M-22 18Q-124 17 -202 77Q-164 103 -119 91L43 38Z',RED,INK,6);
+ star(64,5,27,WHITE,INK,4);pill(142,-7,54,96,RED,INK,6);
+ disc(181,-9,22,GOLD,INK,5);oval(188,-8,11,24+76*abs(sin(b*TAU)),WHITE,INK,5);
+ pop()
+}
+wing(8,({b,ns,hit,age,X,Y,u,beat,heat})=>{
+ const x=sin(b*PI/4)*226,y=-115+11*beat;
+ for(let i of [-1,1]){
+  let side=i<0?1:2,dt=age(ns.filter(n=>hit(n)&&n.side===side).at(-1));
+  ship(384*i,121-14*i*beat,1.44,side,b,kick(dt-.63,.42));
+  if(dt>=.67&&dt<1.42)starBurst(384*i,86,133,dt-.67,laneColor(side))
+ }
+ for(let n of ns){
+  const t=age(n)/.73;if(!hit(n)||t<0||t>1)continue;
+  const sx=sin((b-age(n))*PI/4)*226,ix=lerp(sx,signedLane(n)*384,t);
+  envelope(ix,-61+184*t-112*jump(t),.88,n.side,t*1.65)
+ }
+ postPlane(x,y,.96,b);airDash(x-291,y+4,1.3,WHITE,PI);
+ waveFill(-X,198,2*X,Y+60,103,34,'#328ee4',INK,5,-b*112);
+ for(let i=0;i<5;i++)pill(mod(i*309-b*73,2*X)-X,254+beat*19,120,7,'#fffd')
+});
+wing(9,({b,active,hitAge,reaction,beat,ns,age,hit,pp,X})=>{
+ const amount=active?clamp((b-active.at)/active.len):kick(pp,1);
+ for(let i of [-1,1]){
+  octo(i*364,75-26*i*beat-17*reaction,1.43,i*b);
+  bowl(i*387,213,.76)
+ }
+ bowl(0,162,1.26);
+ const h=77-213*amount-27*beat;
+ for(let i=-5;i<=5;i++){
+  const x=i*14;
+  const a=[x+18,h+3,x+66+19*beat,79,x-52,79,x,141];
+  curve(a,INK,13);curve(a,YELLOW,7)
+ }
+ for(let i of [-1,1]){seg(-108,h,199,h+i*42,INK,19);seg(-108,h,199,h+i*42,RED,10)}
+ for(let n of ns){
+  if(!hit(n)||n.len)continue;
+  const t=age(n)/.68;if(t<0||t>1)continue;
+  const x=(n.alt?1:-1)*(1-t)*361,y=61+60*t-212*jump(t);
+  if(n.tag==='egg'){oval(x,y,51,34,WHITE,INK,5,t*3);disc(x,y,21,GOLD,INK,3)}
+  else flower(x,y,35,LEAF,WHITE)
+ }
+ if(hitAge<.55)starBurst(0,138,147,hitAge,GOLD)
+});
+wing(10,({b,beat,heat,hitAge,X,ns,hit,age})=>{
+ for(let i of [-1,1]){
+  let sd=i<0?1:2,a=age(ns.filter(n=>hit(n)&&(n.side===sd||n.side===3)).at(-1));
+  let v=qHop(a);
+  crab(366*i,179-83*v,1.21,b,heat>.1);
+  for(let k of [-1,1]){
+   place(369*i+94*k,114-83*v,.86,k*(.31+v*.53));
+   pill(0,-72,27,127,GOLD,INK,7);oval(0,-129,46,73,laneColor(sd),INK,6);
+   seg(-41,-119,41,-119,INK,27);seg(-41,-119,41,-119,YELLOW,18);
+   star(0,-153,19,WHITE,INK,4);pop()
+  }
+  if(v>.03)starBurst(i*351,-80,139,a,WHITE)
+ }
+ dance(0,86,1.29,'sail',b,{hop:31,state:heat>.22?'happy':'',hands:[[-119,-36-54*beat],[119,-36+54*beat]]});
+ shell(1,215,1.47,3,kick(hitAge,.6));flyingNotes(b,0,-139,750,SKY)
+});
+wing(11,({b,X,Y,beat,u,active,state,pp,last,heat})=>{
+ for(let i=0;i<13;i++)seg(-X+mod(i*186+b*178,2*X),261,-X+mod(i*186+b*178,2*X)+99,261,'#a9c7e8',4);
+ const x=-9*beat,y=-37-u*7;
+ place(x,y);
+ panel(-637,-167,1274,332,62,PAPER,10,8);
+ rect(-627,-105,1255,135,BLUE);
+ for(let i of [-2,-1,0,1,2]){
+  let cx=i*235,d=active&&(active.side===1?i<0:i>0),q=d?smooth((b-active.at)*3):0;
+  box(cx-98,-125,196,183,28,'#5297cb',INK,8);
+  g.save();roundPath(cx-94,-121,188,175,25);g.clip();
+  if(i===0)pal(cx,3,.74,'mail',{state,look:.28});
+  else{
+   cat(cx,1+15*sin(b*PI+i),.98,i%2===0?GOLD:WHITE,beat);
+   for(let j of [-1,1]){
+    box(cx-60+j*(65+95*q),-135,119,197,3,'#bdeaff72',INK,4);
+    seg(cx+j*(58+91*q),-86,cx+j*(32+91*q),-51,'#fff9',10)
+   }
+  }
+  pop()
+ }
+ pill(0,105,1182,35,RIGHT,INK,5);
+ for(let i of [-2,-1,1,2]){
+  const cx=i*236;
+  disc(cx,179,44,INK);cog(cx,179,31,b*3,INK2,PAPER)
+ }
+ for(let i of [-1,1]){box(i*525-61,-193,122,26,10,MILK,INK,7);disc(i*554,107,19,YELLOW,INK,5)}
+ pop();
+ for(let i of [-1,1])if(last===(i<0?1:2)&&pp<1.35){
+  let t=clamp(pp/1.32);
+  cat(i*(239+322*t),62-267*jump(t)+187*t,.75+t,WHITE,i*beat);
+  starBurst(i*236,4,108,pp,YELLOW)
+ }
+ tileStrip(-X,179,2*X,32,32,INK,YELLOW,mod(b*75,64));
+});
+wing(12,({b,ns,hit,age,elapsed,u,X,heat,state})=>{
+ const basketX=314,net=age(ns.filter(n=>hit(n)&&age(n)>=.92).at(-1))-.92;
+ const score=ns.filter(n=>hit(n)&&age(n)>.92&&age(n)<1.57).length;
+ basket(basketX,-47,1.7,kick(net,.45));
+ dance(-343,53,1.14,'ball',b,{look:.7,state,hop:22+30*u,hands:[[-112,47],[92,-51-61*kick(elapsed,.68)]]});
+ shade(-376,191,164);
+ for(let n of ns){
+  if(!hit(n))continue;
+  let t=age(n)/.92;if(t<0||t>1.67)continue;
+  let x=-265+512*min(t,1)+38*max(t-1,0),y=-48-771*t*(1-t);
+  if(t>1)y=-48+429*(t-1)+265*(t-1)**2;
+  if(t<1)airDash(x-78,y,1.14,WHITE,atan2(771*(2*t-1),512));
+  basketBall(x,y,1.28,t*5,n.tag==='purple')
+ }
+ if(score){seg(107,-44,368,-44,INK,38);seg(107,-44,368,-44,RED,21);starBurst(248,-51,148,net,YELLOW)}
+ cheerFans(b,X,222,'#634582')
+});
+wing(13,({b,beat,local,ns,cues,age,hit,X,Y,state,heat})=>{
+ ledFloor(X,Y,b,PINK,BLUE);
+ const response=local>=4;
+ discoBall(0,-144,1.02,b);
+ for(let i of [-2,-1,0,1,2]){
+  let lead=(!response&&i<0)||(response&&i>=0),x=i*234,y=146-abs(i)*32;
+  const n=response?ns.filter(n=>hit(n)).at(-1):cues.filter(n=>n.at<=b).at(-1);
+  const dir=n?signedLane(n):0,h=n?kick(response?age(n):b-n.at,.75):0;
+  poly([i*166,-335,x-139,y,x+139,y],lead?'#fff59252':'#ffffff16');
+  oval(x,y,143,42,lead?YELLOW:'#985acc',INK,5);
+  const d=(i<0?-1:1)*dir,move=lead?h:.29*h;
+  dance(x+49*d*move,y-103,1.09-.17*abs(i),['light','phones','bunny','mush','sail'][i+2],b+.07*i,
+   {state:lead?state:'',a:.2*d*move,look:.54*d,hop:21+29*move,tint:i<0?SKY:PINK,hands:[[-114,3-(d<0?110*move:0)],[110,-3-(d>0?110*move:0)]]})
+ }
+ flyingNotes(b,-39,-157,1170,SKY)
+});
+wing(14,({b,ns,age,hit,X,Y,state,active,heat,u})=>{
+ for(let j=-11;j<=11;j++){
+  const k=clamp(.46+.36*sin(b*2+j*.7)+u*.15+heat*.14);
+  for(let r=0;r<11;r++){
+   box(j*68-26,195-r*37,52,26,5,r/11<=k?(r>8?PINK:r>5?YELLOW:MINT):'#21154471')
+  }
+ }
+ for(let i of [-1,1]){
+  let side=i<0?1:2,n=ns.filter(n=>n.side===side&&hit(n)).at(-1);
+  let q=kick(age(n),.8),hold=active?.side===side;
+  const x=i*373,y=-2-74*q,r=158+14*q,c=laneColor(side);
+  shade(x,186,116);record(x,y,r,c,b*i*1.3+(hold?-4*sin(PI*b):q*i*1.76));
+  eyeDots(x,y-5,1.31,q>.18);
+  if(q>.03)glints(x+131*i,y-112,49,YELLOW,i>0?-.6:3.8);
+  if(hold)arc(x,y,r+21,-HALF,TAU*clamp((b-active.at)/active.len)-HALF,WHITE,14)
+ }
+ dance(0,-50,1.29,'phones',b,{state,hop:19,acc:'shades',hands:[[-109,33],[112,22]]});
+ panel(-234,33,468,192,29,INK2,8,10);
+ for(let i of [-1,1])speaker(124*i,123,.52,b,.06*i,i>0?RIGHT:LEFT);
+ for(let j=-2;j<=2;j++)disc(13*j,129+sin(.5*b+j)*32,6,YELLOW);
+ cheerFans(b,X,216,'#4a3593')
+});
+function coupe(x,y,s,c,b,pilot,braking){
+ place(x,y,s,.017*sin(b*PI));
+ oval(0,102,274,32,'#15062699');
+ path('M-232 16L-129 -15L-59 -113Q58 -131 107 -67L137 -20Q247 -21 252 76L-243 74Z',c,INK,10);
+ path('M-109 -23L-50 -97Q53 -119 92 -59L117 -20Z',SKY,INK,7);
+ g.save();g.beginPath();g.rect(-91,-134,207,113);g.clip();pal(3,-47,.63,pilot,{look:.74,tint:GOLD});pop();
+ box(-254,13,517,63,27,c,INK,8);pill(0,65,499,17,PAPER,INK,4);
+ for(let i of [-1,1]){
+  disc(i*148,74,61,INK);disc(i*148,74,44,'#715d91',WHITE,4);
+  cog(i*148,74,37,b*5,MILK,INK)
+ }
+ pill(221,15,64,30,YELLOW,INK,7);pill(-229,13,53,31,braking?YELLOW:RIGHT,INK,6);
+ star(-12,35,35,WHITE,INK,4,.22);pop()
+}
+wing(15,({b,X,u,active,heat,last,elapsed,state})=>{
+ for(let j=0;j<9;j++){
+  const x=mod(j*296-b*218,2*X+190)-X-150;
+  seg(x,275,x+160,275,PAPER,10);seg(x*1.16,317,x*1.16+224,317,'#ff5d80',8)
+ }
+ for(let z=0;z<7;z++){
+  let x=mod(z*314-b*122,X*2+150)-X-55;
+  seg(x,76,x,15,INK,16);pill(x,31,61,26,YELLOW,INK,6)
+ }
+ const drift=sin(b*PI/7);
+ coupe(154-331*drift,-34,.61,RIGHT,b,'phones',false);
+ const xx=drift*142+heat*117-112-96*(active?1:0)+27*kick(elapsed,.6);
+ for(let i=0;i<5;i++)pill(xx-334-152*rnd(i),78+i*21,53+122*rnd(i+8),8,i%2?YELLOW:PAPER);
+ coupe(xx,126,1.17,MINT,b,'pilot',!!active);
+ if(active)wingSplash(xx-284,245,.93,frac(b),WHITE)
+});
+wing(16,({b,beat,state,combo,heat,hitAge})=>{
+ const dots=[[-429,-97],[-287,10],[-142,-126],[-63,14],[109,-174],[261,-70],[448,-142],[338,88],[191,222],[72,94],[-148,151],[-364,207]];
+ const end=combo?1+mod(combo-1,dots.length):0;
+ place(0,-29,1,.023*beat);
+ for(let i=0;i<dots.length;i++){
+  let [x,y]=dots[i],[xx,yy]=dots[(i+1)%dots.length];
+  if(i<end-1||end===dots.length){
+   const progress=i===end-2?ease(hitAge*3):1;
+   seg(x,y,lerp(x,xx,progress),lerp(y,yy,progress),SKY,10);
+   seg(x,y,lerp(x,xx,progress),lerp(y,yy,progress),WHITE,4)
+  }else for(let k=1;k<9;k++)disc(lerp(x,xx,k/9),lerp(y,yy,k/9),3,'#f2f2ff6e')
+ }
+ dots.forEach(([x,y],k)=>{
+  const on=k<end;
+  starShadow(x,y,(on?41:24)+6*sin(b*PI+k),-.21+.12*beat,on?YELLOW:LILAC);
+  if(k===end-1)starBurst(x,y,107,hitAge,WHITE)
+ });
+ pop();planet(0,395,249,VIOLET,-.09,false);
+ dance(0,132,.97,'wizard',b,{state,look:.67*beat,hop:9});
+ for(let i of [-1,1])planet(i*544,124,63, i<0?PINK:MINT,.25*i)
+});
+function tinBot(x,y,s,c,b,lit){
+ place(x,y,s,.064*sin(b*PI));
+ const a=6*sin(b*PI);
+ seg(0,-60,a*2,-133,INK,10);disc(2*a,-139,17,YELLOW,INK,6);
+ for(let i of [-1,1]){
+  pill(34*i,98+i*a,46,63,22,INK,4);
+  place(i*61,22,1,-i*(lit?1.98:.41+.32*sin(b*PI*i)));
+  box(-16,-11,32,84,14,c,INK,6);disc(0,75,25,GOLD,INK,7);pop()
+ }
+ panel(-63,5,126,89,17,c,6,5);
+ star(0,49,29,WHITE,INK,4);
+ panel(-91,-107,182,126,36,c,7,6);
+ pill(0,-45,155,86,INK);
+ for(let i of [-1,1]){
+  if(lit)arc(i*31,-40,16,PI,TAU,MINT,10);
+  else pill(i*31,-44,18,37,MINT)
+ }
+ pop()
+}
+wing(17,({b,last,combo,hitAge,reaction,u,X,ns,hit,age})=>{
+ box(-X,141,2*X,99,13,'#515279',INK,9);
+ for(let i=-9;i<=9;i++)cog(i*109+mod(b*63,109),189,37,b*1.78,'#959cbc',INK);
+ for(let i=-2;i<=2;i++){
+  const x=(i+frac(b/4)-.5)*393;
+  const on=x>-123&&combo>0;
+  tinBot(x,5-(on?48*qHop(hitAge):6*u),1.02,on?GOLD:'#98bbde',b+i,on)
+ }
+ for(let i of [-1,1]){
+  let side=i<0?1:2,n=ns.filter(n=>hit(n)&&(n.side===3||n.side===side)).at(-1);
+  let t=kick(age(n),.63);
+  const x=i*203,y=-191+121*t;
+  seg(x,-435,x,y,INK,86);seg(x,-435,x,y,'#c9e4fe',64);
+  box(x-82,y-64,164,104,14,laneColor(side),INK,7);
+  tileStrip(x-75,y+10,150,23,23,YELLOW,INK);
+  if(t>.02)starBurst(x,y+49,133,age(n),GOLD)
+ }
+});
+function spaceRocket(x,y,s,a,b,thrust){
+ place(x,y,s,a);
+ for(let i of [-1,1])poly([0,41,112*i,87,i*115,135,0,105],RED,INK,7);
+ const h=211+25*sin(b*TAU)+thrust*124;
+ path('M-49 -21Q-44 -109 0 -154Q48 -109 52 -21L60 113L-58 113Z',WHITE,INK,7);
+ path('M-34 -89Q-21 -131 0 -154Q17 -138 36 -89Z',RED,INK,6);
+ poly([-38,113,0,h,41,113],TANG,INK,7);
+ poly([-23,115,0,h-32,23,115],YELLOW);
+ pill(0,108,153,41,LILAC,INK,7);
+ disc(0,0,48,BLUE,INK,7);disc(0,0,36,SKY,INK,4);eyeDots(0,2,1.1,true);
+ pop()
+}
+wing(18,({b,active,pp,elapsed,heat,state,ns,hit,age})=>{
+ planet(-322,-73,168,TANG,-.32);
+ planet(423,170,104,MINT,.22);
+ for(let i=0;i<10;i++){
+  const x=mod(i*241-b*192,1530)-760,y=rnd(i*6+90)*590-250;
+  pill(x,y,61,6,'#fffff782')
+ }
+ const launch=kick(pp,1.84),prep=active?smooth((b-active.at)/active.len):0;
+ const x=60+84*sin(b*.7)+169*launch,y=8+42*sin(b*PI)+prep*83-launch*146;
+ spaceRocket(x,y,1.18,.48+prep*.18,b,prep+launch);
+ for(let j of [-1,1]){
+  const a=.87*b+j*HALF;
+  starShadow(x+261*cos(a),y+139*sin(a),53,a,j<0?YELLOW:MINT)
+ }
+ if(elapsed<.6)starBurst(x+136,y-53,128,elapsed,YELLOW);
+ dance(-338,127,.86,'pilot',b,{state,look:.55,hop:53})
+});
+wing(19,({ns,age,hit,last,b,rests,u,heat,state,combo,X})=>{
+ const hush=rests.some(n=>abs(n.at-b)<.45);
+ for(let i of [-1,1]){
+  let x=344*i,c=i<0?LEFT:RIGHT,s=i<0?1:2;
+  const t=age(ns.filter(n=>hit(n)&&(n.side===s||n.side===3)).at(-1));
+  const p=kick(t,.9);
+  thundercloud(x,-149+u*27,1.68,hush);
+  seg(x,34,x,187,INK,33);seg(x,31,x,187,c,14);
+  for(let j=0;j<4;j++)pill(x,66+j*33,149-j*15,21,j<combo%5?YELLOW:WHITE,INK,6);
+  disc(x,31,36,p>.05?YELLOW:PAPER,INK,6);
+  if(p>.005&&!hush){
+   const linePts=[x,-132,x+i*48,-86,x-i*35,-48,x+i*33,-22,x,31];
+   line(linePts,INK,26);line(linePts,c,15);
+   if(!prefs.reduced)starBurst(x,31,133,t,WHITE)
+  }
+ }
+ const fill=hush?0:clamp((combo%12)/10+.2);
+ pill(0,-32,323,146,INK,WHITE,8);
+ for(let j=0;j<8;j++)box(-129+33*j,-76,23,86,9,j<round(fill*8)?(j>4?YELLOW:MINT):'#4e436b');
+ dance(0,119,.92,'light',b,{state,hop:19,hands:[[-111,-65*u],[109,-26-82*u]]});
+ for(let i of [-1,1])speaker(i*538,159,.64,b,i*.06,VIOLET)
+});
+wing(20,({b,beat,heat,hitAge,u,state,X,combo,ns,age,hit})=>{
+ for(let i=0;i<8;i++){
+  const phase=mod(i*.61+b,4),x=(rnd(i+98)-.5)*1100,y=-88-147*rnd(i);
+  if(phase<.88)starBurst(x,y,110+104*heat,phase,[MINT,SKY,YELLOW,WHITE][i%4],i,14)
+ }
+ for(let i of [-1,1]){
+  speaker(i*481,89,.95,b,i*.17,i>0?RIGHT:LEFT);
+  dance(i*308,72,.91,i<0?'sail':'chef',b,{look:-i*.64,state,hop:26+heat*23,hands:[[-94,-26-95*u],[98,-22-85*u]]})
+ }
+ drummer(0,-3,1.23,b,'crown',RED,state,{hit:kick(hitAge,.48),side:floor(b*2)%2,arms:[.5+.44*beat,.5-.4*beat]});
+ for(let k of [-1,1])cymbal(k*181,16,.9,kick(hitAge,.61),k*.13);
+ cheerFans(b,X,196,'#6b4196')
+});
 
 
 // show
@@ -3342,8 +4467,8 @@ function scoreProgress(x,y,w,b,n,c=YELLOW,remix=false){
 function currentPrompt(p,brief=false){
  const {r,L,st,b,local,active,dist}=p;
  let count=p.p?.len||0;
- if(b<r.begin-.14)return r.begin?'从小节开头继续':'听四拍，准备好';
- if(b>r.N-.58)return '演出结束';
+ if(b<r.begin-.14)return r.section>=0?'第 '+(r.section+1)+' 段  ·  '+(r.rate===1?'原速练习':'慢速练习'):r.begin?'从小节开头继续':'听四拍，准备好';
+ if(b>r.N-.31)return '演出结束';
  const q=p.mark;
  if(q?.focus&&q.contact)return cueInstruction(p);
  if(L.echo&&local<3)return st===13?'先看示范，别按':'先听四拍';
@@ -3353,7 +4478,7 @@ function currentPrompt(p,brief=false){
  if(st===6&&q)return '看板头的黄圈';
  if(st===3&&q&&dist>2.1)return '等下一阵雨';
  if(r.id===20&&p.end<r.N&&p.end-b<2.08&&!active){
-  const nd=LEVELS[stageNumber(20,p.end)];
+  const nd=levelFor(stageNumber(20,p.end),r.hard);
   return '下一幕  '+nd.title+'  ·  '+(nd.split?nd.duo?'左右合拍':'分左右':nd.id===4?'长按松手':'点按')
  }
  if(L.echo)return local<4?(st===13?'看示范，先别按':'先听四拍'):(st===13?'左右反着跳':'照着敲一遍');
@@ -3361,7 +4486,7 @@ function currentPrompt(p,brief=false){
  if(p.rests.some(n=>n.at-b>-.25&&n.at-b<min(dist,1.06)))return '停一拍，别按';
  if(p.p?.side===3&&dist<1.2)return count?'按住合拍键':'双手一起拍';
  if(st===20)return '谢幕合奏，跟着聚光灯敲';
- if(st===1)return '先听同伴敲';
+ if(st===1)return r.hard?'音符先听，圆点接鼓':'先听同伴敲';
  if(st===2&&p.p?.tag==='high')return '高抛  ·  看盘子上的黄圈';
  if(st===9&&p.p&&!p.p.len)return '跟着点按撒料';
  if(st===16)return '发射两拍后接住';
@@ -3403,12 +4528,13 @@ function railToken(p,n,tail,x){
  if(n.tag==='rest'){laneMark(x,0,0,'',.96,0,true);return}
  const result=p.status(n,tail?'r':'h');
  const lab=tail?'松':n.len&&!n.side?'按':n.len&&n.side?laneText[n.side]:n.stage===6?'跳':'';
- laneMark(x,0,n.side,lab,1,result>0?1:result<0?-1:0)
+ laneMark(x,0,n.side,lab,p.r.chart.fast?.87:1,result>0?1:result<0?-1:0)
 }
 function rail(p,x,y,w,sc=1){
  place(x,y,sc);
  const mark=p.mark,active=mark?.focus&&mark.contact,accent=mark?.stop?RIGHT:mark?.up?MINT:YELLOW;
  let ww=w/sc,mid=-ww*.5+min(143,ww*.21),stride=clamp((ww-60)/(ww>840?5.9:5.08),99,193),b=p.b;
+ if(p.r.hard)stride=p.r.chart.fast?clamp(ww*.293,191,218):clamp((ww-50)/4.6,127,188);
  pill(0,5,ww,69,INK,INK,4);pill(0,0,ww,69,'#382b50',INK,5);
  g.save();roundPath(-ww/2+1,-33,ww-2,66,32);g.clip();
  rect(-ww*.5,-35,ww*.5+mid,70,'#221a32');
@@ -3418,7 +4544,8 @@ function rail(p,x,y,w,sc=1){
   let xx=mid+(k-b)*stride;
   if(k%4===0)seg(xx,-30,xx,30,'#685278',2.8);
   disc(xx,0,k%4===0?7:5,k<0?YELLOW:WHITE);
-  disc(xx+stride*.5,0,2.6,'#c9badb')
+  disc(xx+stride*.5,0,2.6,'#c9badb');
+  if(p.r.chart.fast)for(let s of [.25,.75])disc(xx+stride*s,0,1.9,'#9688ac')
  }
  let list=p.r.notes,winBefore=ww*.5+mid+30;
  for(let n of list){
@@ -3467,12 +4594,22 @@ function beatMeter(x,y,sp,beat,c=YELLOW){
 }
 function topScore(p,w,h,port){
  const r=p.r,S=r.S,y=port?74:55,radius=port?39:31;
- let name=r.id===20?id2(min(10,1+floor(max(0,p.b)/16)))+' 幕 · '+p.L.title:p.L.title;
+ let name=r.id===20?id2(min(10,1+floor(clamp(p.b,r.origin||0,r.N-.001)/16)))+' 幕 · '+p.L.title:p.L.title;
  let len=clamp(name.length*32+143,250,port?380:431);
- panel(26,y-33,len,65,33,WHITE,5,4);
+ panel(26,y-33,len,65,33,r.hard?INK:WHITE,5,4);
+ if(r.hard)box(29,y-30,len-6,59,31,null,YELLOW,3);
  disc(62,y,28,r.practice?MINT:laneColor(0),INK,4);num(id2(r.id),62,y-1,25,INK,48);
- head(name,107,y-1,30,INK,len-102,'left');
- if(r.practice){
+ head(name,107,y-1,30,r.hard?WHITE:INK,len-102,'left');
+ if(r.hard){
+  const z=callResult(p),e=z?.z,exact=e?.q>0;
+  const x=port?132:149;
+  pill(x,y+64,port?216:246,45,INK,WHITE,3);
+  flame(x-(port?82:94),y+63,.75);
+  const delta=exact?round(e.delta*1000):0;
+  let msg=r.section>=0?'练 '+(r.section+1)+' · '+(r.rate===1?'原速':'慢速'):r.practice?'慢练 ×0.78':exact?(delta===0?'正中':(delta>0?'晚 ':'早 ')+abs(delta)+' ms'):'Lv.'+r.L.rank;
+  head('挑战',x-(port?43:53),y+63,21,YELLOW,50);
+  words(msg,x+(port?41:43),y+63,21,exact&&!r.practice&&abs(delta)>45?RIGHT:WHITE,port?108:128)
+ }else if(r.practice){
   actionChip(port?106:117,y+68,'慢练 ×0.78',MINT,21,-.018)
  }
  const right=w-58;
@@ -3484,12 +4621,12 @@ function topScore(p,w,h,port){
  if(!port){
   let room=min(w-2*len-155,w-824,519);
   let wp=clamp(room*.94,254,520);
-  scoreProgress(w*.5,y-17,wp,r.b,r.N,p.L.c,r.id===20);
+  scoreProgress(w*.5,y-17,wp,r.b-r.origin,r.N-r.origin,p.L.c,r.id===20&&r.section<0);
   const hit=p.mark?.contact,accent=hit?(p.mark.stop?RIGHT:p.mark.up?MINT:YELLOW):INK;
   pill(w*.5,y+25,wp+36,47,accent,INK,3);
   words(currentPrompt(p),w*.5,y+24,24,hit?INK:PAPER,wp+6)
  }else{
-  scoreProgress(w*.5,y+68,277,r.b,r.N,p.L.c,r.id===20);
+  scoreProgress(w*.5,y+68,277,r.b-r.origin,r.N-r.origin,p.L.c,r.id===20&&r.section<0);
   if(h>1200){
    let yy=min(h*.237,474),accent=p.L.c;
    if(h>1440){
@@ -3535,9 +4672,9 @@ function drawKey(x,y,side,w,h,txt,pressed,holding,upcoming,hotkey,extra=''){
  }
  panel(-w/2,-h/2,w,h,r,color,5.5,pressed||holding?2:8);
  pathButtonShine(w,h,r);
- let symbol=side===3?'':hotkey,ts=clamp(h*.415,28,47);
+ let symbol=hotkey,ts=clamp(h*.415,28,47);
  let keyWidth=symbol==='空格'?min(88,w*.32):min(62,w*.23);
- let hasKey=!!symbol&&w>190;
+ let hasKey=!!symbol&&(w>190||side===3&&w>=155);
  let offset=hasKey?keyWidth*.47+9:0;
  if(hasKey){
   let xx=-(min(w-keyWidth-63,txt.length*ts)*.5+14);
@@ -3554,10 +4691,10 @@ function drawKey(x,y,side,w,h,txt,pressed,holding,upcoming,hotkey,extra=''){
 }
 function pads(p,x,y,width,h,port,extra=0){
  let r=p.r,L=p.L,split=L.split,duo=L.duo;
- let singleW=min(width-48,port?700:530),bothW=port?142:148;
+ let singleW=min(width-48,port?700:530),bothW=r.player?177:port?142:148;
  let lw=duo?(width-bothW-48)/2:(width-24)/2;
  let centerX=x,active=p.active;
- let current=Array.from(pressed.values());
+ let current=Array.from((r.keys||pressed).values());
  const draw=(s,xx,w,label)=>{
   let physical=s===0?current.length>0:current.includes(s)||s===3&&current.includes(1)&&current.includes(2);
   let hit=(p.b-r.hands[s])*r.spb<.095&&r.hands[s]>r.begin-.08;
@@ -3569,8 +4706,9 @@ function pads(p,x,y,width,h,port,extra=0){
   else if(!s&&p.st===9)label='撒料';
   else if(!s&&p.st===18)label='点星星';
   if(show&&q.up&&q.contact)label='松手';
-  let hotkey=port?'':s===0?'空格':s===1?'F':s===2?'J':'';
-  drawKey(xx,y,s,w,h,label,physical||hit,hold,up,hotkey,s===3&&!port?'空格':'');
+  let hotkey=r.player?(r.player===1?['S','A','D','S']:['↑','←','→','↑'])[s]
+   :port?'':s===0?'空格':s===1?'F':s===2?'J':'';
+  drawKey(xx,y,s,w,h,label,physical||hit,hold,up,hotkey,s===3&&!r.player&&!port?'空格':'');
   if(show){
    // The two rails below the label meet on the beat, not before it.
    const half=(w-min(84,w*.38))*.5,base=y+(physical||hit||hold?6:up?-3:0)+h*.35;
@@ -3586,7 +4724,7 @@ function pads(p,x,y,width,h,port,extra=0){
     box(xx-w/2-3,y-h/2-3,w+6,h+10,min(h*.44,47),null,col,7)
    }
   }
-  livePads.push({x:xx+extra,y,w,h,side:s})
+  livePads.push({x:xx+extra,y,w,h,side:s,player:r.player||1})
  };
  if(split){
   draw(1,x-width*.5+lw*.5,lw,L.labels[0]);draw(2,x+width*.5-lw*.5,lw,L.labels[1]);
@@ -3655,7 +4793,7 @@ function feedbackBar(p,w,h,port,extra=0){
 }
 function countdown(p,w,h,port){
  let n=p.r.begin-p.b;if(n<=0)return;
- let v=frac(p.b),z=clamp(ceil(n),1,p.r.begin?2:4);
+ let v=frac(p.b),z=clamp(ceil(n),1,p.r.begin===p.r.origin?4:2);
  const last=n<=1.02,mini=last&&p.r.notes.some(k=>k.at>=p.r.begin&&k.at<=p.r.begin+1.1);
  let sc=mini?.59:port?1.12:1;
  place(w*.5,mini?(port?max(203,h*.29):175):h*.44,sc*(prefs.reduced?1:1+.16*pulse(p.b)),bop(p.b)*.27);
@@ -3691,7 +4829,7 @@ function showOne(r,x,w,h){
  topScore(p,w,h,port);
  feedbackBar(p,w,h,port,x);
  if(r.b<r.begin)countdown(p,w,h,port);
- if(r.id===20&&p.b>=0){
+ if(r.id===20&&p.b>=r.begin){
   let transitionBeat=mod(p.b,16);
   if(transitionBeat<.94&&p.b>=16&&p.b<r.N){
    alpha(clamp((.94-transitionBeat)*4));
@@ -3705,17 +4843,21 @@ function showOne(r,x,w,h){
 }
 function showGame(){
  livePads=[];
+ if(rival){duelGame();return}
  let sw=wide?W*.5:W,left=wide&&prefs.swap?sw:0;
  let p=showOne(run,left,sw,H);
  if(wide){encorePanel(p,sw-left,sw,H);rect(sw-3,0,6,H,INK)}
 }
-function padAt(x,y){
- const r=run;if(!r)return 0;
- let L=LEVELS[stageNumber(r.id,r.b)];
+function playerAt(x,y){
+ return rival&&(portrait?y>=H*.5:x>=W*.5)?2:1
+}
+function padAt(x,y,player=playerAt(x,y)){
+ const r=player===2?rival:run;if(!r)return 0;
+ let L=LEVELS[stageForRun(r,r.b)];
  if(!L.split)return 0;
- const found=livePads.find(k=>abs(k.x-x)<=k.w*.5+7&&abs(k.y-y)<=k.h*.59+16);
+ const found=livePads.find(k=>k.player===player&&abs(k.x-x)<=k.w*.5+7&&abs(k.y-y)<=k.h*.59+16);
  if(found)return found.side;
- let xx=wide?mod(x,W*.5):x,sw=wide?W*.5:W;
+ let split=wide||!!rival&&!portrait,xx=split?mod(x,W*.5):x,sw=split?W*.5:W;
  if(L.duo&&abs(xx-sw*.5)<sw*.079)return 3;
  return xx<sw*.5?1:2
 }
@@ -3784,9 +4926,38 @@ function miniIllustration(id,x,y,size){
 function rankMeter(x,y,l,n=1){
  place(x,y,n);for(let k=0;k<5;k++){let ht=9+k*4;box(-32+14*k,12-ht,9,ht,3,k<l?INK:'#c9bed3')}pop()
 }
+function modeSwitch(x,y,w=339,h=68,shortcut=false){
+ // Two full-size buttons on the same baseline keep the preview still.
+ place(x,y);
+ const gap=5,q=w*.5,rr=h/2;
+ pill(0,4,w,h,INK,INK,5);
+ pill(0,0,w,h,INK,INK,5);
+ for(let side=0;side<2;side++){
+  let hard=!!side,cx=side?q*.5:-q*.5,active=challenge===hard;
+  const id=hard?'hard':'standard',label=hard?'挑战':'普通';
+  let lit=hover===id||focusMode&&focusId===id,bg=hard?YELLOW:WHITE,fg=active?INK:lit?YELLOW:WHITE;
+  if(active||lit)pill(cx,0,q-gap*1.75,h-gap*2,active?bg:'#45365a');
+  if(hard)flame(cx-37,-1,.83);
+  else icon('music',cx-37,0,16,active?VIOLET:WHITE);
+  head(label,cx+18,-1,28,fg,q-58);
+  hot(id,label+'难度',cx,0,q-1,h+4,()=>setMode(hard),{selected:active})
+ }
+ if(shortcut){
+  box(q+19,-19,40,39,10,PAPER,INK,3.5);num('C',q+39,-1,23,INK,29)
+ }
+ pop()
+}
+function bestLine(L,r){
+ if(duelMode)return duelSummary(L);
+ if(challenge){
+  const score=r?'最佳 '+r.points.toLocaleString('en-US'):'挑战 Lv.'+L.rank;
+  return score+'    ·    '+chartFor(L.id).full+' 拍点    ·    完美 ±45 ms'
+ }
+ return r?'最佳 '+r.points+' 分    ·    '+L.m.genre:L.m.genre+'    /    '+L.m.name+'  ·  '+L.m.author
+}
 function cover(id,x,y,w,h,highlight=false,ang=0){
- const L=LEVELS[id],hotId='cover'+id,r=save.records[id],lit=highlight||hover===hotId;
- hot(hotId,id2(id)+' '+L.title,x,y,w,h,()=>choose(id),{song:id});
+ const L=levelFor(id),hotId='cover'+id,r=!duelMode&&ledger().records[id],lit=highlight||hover===hotId;
+ hot(hotId,id2(id)+' '+L.title+(challenge?' 挑战 '+L.rank+' 级':''),x,y,w,h,()=>choose(id),{song:id});
  place(x,y+(lit?-8:0),lit?1.028:1,ang);
  if(lit)box(-w*.5-9,-h*.5-10,w+18,h+27,34,null,WHITE,10);
  panel(-w/2,-h/2,w,h,26,WHITE,6,9);
@@ -3796,13 +4967,20 @@ function cover(id,x,y,w,h,highlight=false,ang=0){
  rect(-w/2,top+art-24,w,28,L.c+'44');pop();
  seg(-w*.5+20,top+art,w*.5-20,top+art,INK,5);
  disc(-w*.5+36,top+28,27,INK,WHITE,4);num(id2(id),-w*.5+36,top+27,22,WHITE,43);
+ if(challenge){
+  place(w*.5-52,top+28,1,.045);
+  pill(0,0,89,48,INK,WHITE,3.6);
+  flame(-20,-1,.74);num(L.rank,16,-1,26,YELLOW,43);pop()
+ }
  if(r?.points>=65000){
-  let s=r.fc?'全连':letter(r.points);pill(w*.5-44,top+24,64,39,INK,YELLOW,3);head(s,w*.5-44,top+24,20,YELLOW,51)
+  let s=r.fc?'全连':letter(r.points),cy=challenge?top+art-32:top+24;
+  pill(w*.5-44,cy,64,39,INK,YELLOW,3);head(s,w*.5-44,cy,20,YELLOW,51)
  }
  let remain=h-art-9,center=top+art;
  head(L.title,0,center+remain*.235,clamp(w*.139,25,38),INK,w-25);
  words(L.tag,0,center+remain*.49,22,'#745469',w-21);
- starLine(0,center+remain*.775,starsAt(id),min(1.12,w/223));
+ if(duelMode)matchLabel(id,0,center+remain*.765,w-18);
+ else starLine(0,center+remain*.775,starsAt(id),min(1.12,w/223));
  pop()
 }
 function albumOpen(idx=selected){
@@ -3813,12 +4991,11 @@ function switchVolume(k){
 }
 function albumHeader(mx,wideSide=false){
  let c=VOLCOL[album],w=mx;
- backBar('选关',()=>go('home'));
+ backBar(portrait?'':'选关',()=>go('home'));
+ modeSwitch(portrait?263:w*.5-121,portrait?66:57,portrait?285:342,portrait?74:65,!portrait);
  let r=portrait?35:31;
- let cx=portrait?w-295:w-401;
- pill(cx,portrait?66:58,199,59,INK);
- star(cx-68,portrait?65:57,20,YELLOW,null,0,.07);
- num(starSum()+' / 60',cx+24,portrait?65:57,27,WHITE,122);
+ const cx=portrait?w-295:w-367;
+ playerSwitch(cx,portrait?66:58,portrait?204:218,portrait?73:64);
  orb('shuffle','随机一关',w-(portrait?141:197),portrait?66:57,r,'shuffle',()=>choose(1+floor(Math.random()*20)));
  orb('settings','声音与校准',w-(portrait?53:114),portrait?66:57,r,'gear',settingsOpen);
  if(!portrait)orb('music','曲目来源',w-43,57,r,'music',()=>go('songs'));
@@ -3829,7 +5006,7 @@ function albumHeader(mx,wideSide=false){
  return y
 }
 function thinSong(id,x,y,w,h){
- let L=LEVELS[id],r=save.records[id],lit=selected===id;
+ let L=levelFor(id),r=!duelMode&&ledger().records[id],lit=selected===id;
  hot('cover'+id,id2(id)+' '+L.title,x,y,w,h,()=>choose(id),{song:id});
  place(x,y);
  panel(-w*.5,-h*.5,w,h,21,lit?PAPER:WHITE,5,5);
@@ -3837,13 +5014,13 @@ function thinSong(id,x,y,w,h){
  g.save();roundPath(m-q*.5,-q*.5,q,q,14);g.clip();miniIllustration(id,m,0,q);pop();
  let titleX=m+q*.5+102;
  num(id2(id),m+q*.5+48,0,30,INK);
- head(L.title,titleX,h>90?-14:0,32,INK,w-q-358,'left');
+ head(L.title+(challenge?'   Lv.'+L.rank:''),titleX,h>90?-14:0,32,INK,w-q-358,'left');
  if(h>90)words(L.tag,titleX,25,22,INK2,242,'left');
- starLine(w*.5-132,0,starsAt(id),1);
+ if(duelMode)matchLabel(id,w*.5-147,0,143);else starLine(w*.5-132,0,starsAt(id),1);
  icon('right',w*.5-39,0,23);pop()
 }
 function library(){
- let c=VOLCOL[album];coloredWall(c);const w=wide?W*.5:W;
+ let c=challenge?['#ffaf56','#70e2dc','#bda5ff','#ff93b8'][album]:VOLCOL[album];coloredWall(c);const w=wide?W*.5:W;
  let yy=albumHeader(w,wide),base=album*5;
  if(portrait&&H>=1320){
   let hh=min((H-yy-185)/3-20,424),cw=min(345,hh*.83),dy=(H-yy-144)/3;
@@ -3867,13 +5044,13 @@ function library(){
   orb('prevChap','上一辑',81,y,32,'left',()=>switchVolume(album-1),WHITE);
   orb('nextChap','下一辑',w-81,y,32,'right',()=>switchVolume(album+1),WHITE);
   pill(w*.5,y,548,54,INK);
-  words('第 '+(album+1)+' 辑    /    共 4 辑',w*.5-114,y-1,23,PAPER,220);
+  words(duelMode?'同屏对战   1P   VS   2P':'第 '+(album+1)+' 辑    /    共 4 辑',w*.5-114,y-1,23,PAPER,220);
   star(w*.5+16,y,13,YELLOW,null);
-  words('已通关 '+passed()+' / 20',w*.5+133,y-1,23,PAPER,205);
+  words(duelMode?'本场    '+matchScore[1]+'   ∶   '+matchScore[2]:starSum()+' / 60     已过 '+passed()+' 关',w*.5+133,y-1,23,PAPER,205);
   if(wide){
    rect(w,0,w,H,INK);let id=selected;
    if(hover.startsWith('cover')&&hits.some(h=>h.id===hover))id=+hover.slice(5)||id;
-   const L=LEVELS[id],d=mockScene(id,mod(t*L.m.bpm/60+1,16)+.04);
+   const L=levelFor(id),d=mockScene(id,mod(t*L.m.bpm/60+1,16)+.04);
    const a=w+43,v=124,bw=w-86,bh=H-242;
    head('第 '+id2(id)+' 场   '+L.title,w+w*.5,64,41,WHITE,w-120);
    g.save();roundPath(a,v,bw,bh,36);g.clip();renderStage(d,a,v,bw,bh,'demo');pop();box(a,v,bw,bh,36,null,WHITE,6);
@@ -3895,9 +5072,10 @@ function firstTip(L){
  if(L.id===6)return '看板头黄圈。「跳」点一下，「按」按住，「松」进圈就放开。';
  if(L.remix)return '每 16 拍换一幕，留意上方的换场提示。';
  if(L.echo)return '音符先听，白圈合拢时轮到你按。';
- if(L.duo)return '图标进黄圈就按，合字用空格或同时点左右。';
+ if(L.duo)return duelMode?'合拍用 1P 的 S 或 2P 的 ↑，也可以点各自的「合」。':'图标进黄圈就按，合字用空格或同时点左右。';
  if(L.traps)return '圆点进黄圈时拍照，红叉停一拍。';
  if([4,6,9,11,14,18].includes(L.id))return '图标进黄圈就按，长条到「松」再抬手。';
+ if(L.id===1&&L.rank)return '音符先听，金色圆点都要敲，短句末尾会加花。';
  if(L.id===1)return '先听同伴敲鼓。白圈合上黄圈时，敲中间的红鼓。';
  if(L.id===16)return '数两拍接星星，圆点进黄圈时按。';
  if(L.split)return '蓝左红右，白圈合拢时按。';
@@ -3910,7 +5088,7 @@ function openCardPreview(r,x,y,w,h){
  const lab=h>398?44:0,vh=h-79-lab;
  let p=renderStage(r,x,y,w,vh,'demo');
  rect(x-1,y+vh-3,w+2,84+lab,INK);
- if(lab)words(firstTip(r.L),x+w*.5,y+h-24,23,PAPER,w-46);
+ if(lab)words(r.hard&&portrait&&H<1110?bestLine(r.L,ledger().records[r.id]):firstTip(r.L),x+w*.5,y+h-24,23,PAPER,w-46);
  const strip=min(w-37,795);
  rail(p,x+w*.5,y+h-42-lab,strip,min(1,strip/659));
  const ready=!!audioCtx;
@@ -3930,8 +5108,10 @@ function openCardPreview(r,x,y,w,h){
  pop();box(x,y,w,h,R,null,INK,6)
 }
 function legend(L,x,y,w){
+ if(duelMode){duelLegend(L,x,y,w);return}
  let msg=L.split?(L.duo?'F / J 分左右，空格合拍':'F 或 ←  左边     J 或 →  右边'):'空格键，或点屏幕任意处';
  if(L.remix)msg='空格单点或合拍，F / J 分左右';
+ if(wide)msg=L.split?(L.duo?'操作屏分左右，合拍点中间':'在操作屏内分左右，Q 换屏'):'空格或轻点操作屏，Q 换屏';
  if(portrait)msg=L.split?(L.duo?'点左右两侧，合拍点中间':'点屏幕左半边或右半边'):'点屏幕任意处';
  pill(x,y,w,56,INK);
  if(L.split){
@@ -3940,14 +5120,19 @@ function legend(L,x,y,w){
  words(msg,x,y-1,24,WHITE,w-118)
 }
 function prelude(){
- let L=LEVELS[selected],m=L.m,wideIntro=wide;
+ let L=levelFor(selected),m=L.m,wideIntro=wide;
  coloredWall(L.c);
  let y=portrait?64:55;
  orb('return','返回选关',portrait?59:60,y,portrait?36:31,'back',()=>albumOpen());
  topTools(W-(portrait?55:58),y,portrait?35:31);
- let headX=portrait?121:112;
- words(id2(selected)+' / 20   '+CHAPTERS[album],headX,y,portrait?26:28,INK,portrait?344:500,'left');
- let narrow=portrait&&H<1110;
+ if(portrait){
+  playerSwitch(199,y,182,71);
+  modeSwitch(425,y,246,71)
+ }else{
+  words(id2(selected)+' / 20',114,y,28,INK,107,'left');
+  playerSwitch(337,y,206,65);
+  modeSwitch(wide?W*.25+62:W/2+32,y,348,66,true)
+ }
  if(portrait){
   let top=118,hh=min(692,(H-158)*.421),yy=top+hh;
   openCardPreview(demo,34,top,W-68,hh);
@@ -3974,21 +5159,25 @@ function prelude(){
  }
 }
 function introWords(L,w,shift=0,narrow=false){
- let m=L.m,r=save.records[L.id];
+ let m=L.m,r=ledger().records[L.id];
  let titleW=w-76;
  place(0,shift);
- actionChip(0,-250,L.tag,WHITE,25,-.035);
+ actionChip(0,-250,duelMode?'同屏对战  ·  '+L.tag:L.tag,challenge?YELLOW:WHITE,25,-.035);
  sticker(L.title,0,-175,66,WHITE,titleW,15);
  pill(0,-96,min(w-18,482),54,PAPER,INK,4.5);
  num(round(m.bpm)+' BPM',-142,-98,22,INK,126);icon('time',-48,-96,15);num(clockStr(m.beats*60/m.bpm),11,-98,24,INK,82);
- rankMeter(139,-96,L.difficulty,1.25);
+ if(challenge){flame(99,-96,.79);num('Lv.'+L.rank,161,-98,25,INK,76)}else rankMeter(139,-96,L.difficulty,1.25);
  head(L.rule,0,-20,34,INK,w-9);
- words(L.detail,0,31,24,INK2,w-5);
+ words(duelMode?duelDetail(L):L.detail,0,31,24,INK2,w-5);
  legend(L,0,99,min(w-13,500));
  let bw=min(w-32,532);
+ if(duelMode)duelStart(L,bw,197);
+ else if(challenge)challengeStart(L,bw,197);
+ else{
  btn('practice','慢速练习',-bw*.305,197,bw*.377,81,WHITE,()=>beginSong(L.id,true),{size:30,ico:'practice',r:38});
- btn('play','开始演出',bw*.2,197,bw*.56,93,RED,()=>beginSong(L.id),{size:37,fg:WHITE,ico:'play',r:46,stick:true,gloss:true});
- let info=r?'最佳 '+r.points+' 分    ·    '+m.genre:m.genre+'    /    '+m.name+'  ·  '+m.author;
+ btn('play',challenge?'开始挑战':'开始演出',bw*.2,197,bw*.56,93,RED,()=>beginSong(L.id),{size:37,fg:WHITE,ico:'play',r:46,stick:true,gloss:true});
+ }
+ let info=bestLine(L,r);
  words(info,0,280,21,INK2,w-47);
  const dx=w/2-4;
  orb('prev','上一关',-dx,-174,29,'left',()=>choose(selected-1));
@@ -3999,7 +5188,7 @@ function introWords(L,w,shift=0,narrow=false){
 // Near-square tablets keep round buttons and undistorted type. The tempo
 // shares a line with the title when space under the demo is limited.
 function compactPrelude(L,top,h){
- const m=L.m,r=save.records[L.id],summary=h>=399;
+ const m=L.m,r=ledger().records[L.id],summary=h>=399;
  let scale=min(1,h/(summary?413:357)),v=summary?-22:0,shift=summary?min(16,(h-399)*.2):0;
  place(W/2,top+h*.5,scale);
  const dx=min(393,357/scale),row=-118+v-shift;
@@ -4009,13 +5198,24 @@ function compactPrelude(L,top,h){
  pill(167,row,265,47,PAPER,INK,4);
  num(round(m.bpm)+' BPM',115,row,21,INK,127);icon('time',193,row,13);num(clockStr(m.beats*60/m.bpm),249,row,23,INK,79);
  head(L.rule,0,-54+v,32,INK,729);
- words(L.detail,0,-13+v,23,INK2,746);
+ words(duelMode?duelDetail(L):L.detail,0,-13+v,23,INK2,746);
  legend(L,0,45+v,597);
  const by=126+v+shift;
+ if(duelMode)duelStart(L,584,by,true);
+ else if(challenge)challengeStart(L,584,by,true);
+ else{
  btn('practice','慢速练习',-183,by,224,72,WHITE,()=>beginSong(L.id,true),{size:28,ico:'practice',r:36});
- btn('play','开始演出',122,by,328,76,RED,()=>beginSong(L.id),{size:34,fg:WHITE,ico:'play',r:39,stick:true,gloss:true});
- if(summary)words(r?'最佳 '+r.points+' 分    ·    '+m.genre:m.genre+'   /   '+m.name+'  ·  '+m.author,0,by+80,21,INK2,678);
+ btn('play',challenge?'开始挑战':'开始演出',122,by,328,76,RED,()=>beginSong(L.id),{size:34,fg:WHITE,ico:'play',r:39,stick:true,gloss:true});
+ }
+ if(summary)words(bestLine(L,r),0,by+80,21,INK2,678);
  pop()
+}
+
+function challengeStart(L,bw,y,compact=false){
+ const height=compact?68:81;
+ btn('practice','慢速练习',-bw*.37,y,bw*.263,height,WHITE,()=>beginSong(L.id,true),{size:26,r:32});
+ btn('sections','分段练习',-bw*.075,y,bw*.263,height,WHITE,openSections,{size:26,r:32});
+ btn('play','开始挑战',bw*.295,y,bw*.423,height+9,RED,()=>beginSong(L.id),{size:33,fg:WHITE,ico:'play',r:42,stick:true,gloss:true})
 }
 
 
@@ -4029,7 +5229,7 @@ function settingsOpen(){
 function sheet(title,w,h,color=WHITE,top=25){
  let view=wide?W*.5:W;
  let f=min((view-(portrait?52:100))/w,(H-94)/h,portrait?1.18:1.17);
- let anchor=wide?(prefs.swap?W*.75:W*.25):W*.5;
+ let anchor=wide?(!duelMode&&prefs.swap?W*.75:W*.25):W*.5;
  if(wide)sideArtwork(W-anchor,view,H);
  place(anchor,(H-10)*.5,f);panel(-w*.5,-h*.5,w,h,43,color,7,11);
  if(title)head(title,0,-h/2+57,43,INK,w-179);
@@ -4099,7 +5299,11 @@ function settingsScreen(){
  toggleBtn('rail','节拍提示带',-offs,sy,r*.477);
  toggleBtn('metro','落点节拍器',offs,sy,r*.477);
  toggleBtn('reduced','减少闪动',-offs,sy+(portrait?96:75),r*.477);
- toggleBtn('assist','宽松判定',offs,sy+(portrait?96:75),r*.477);
+ if(challenge){
+  const y2=sy+(portrait?96:75);
+  pill(offs,y2,r*.477,62,INK);flame(offs-r*.18,y2,.76);
+  head('挑战 · 完美 ±45 ms',offs+r*.042,y2,23,YELLOW,r*.347)
+ }else toggleBtn('assist','宽松判定',offs,sy+(portrait?96:75),r*.477);
  let bottom=h/2-(portrait?77:61);
  btn('restore','默认设置',-w*.284,bottom,w*.22,61,PAPER,()=>{prefs={...defaults};setVolumes();persist();toast('已恢复声音和判定设置')},{size:24});
  btn('soundToggle',prefs.mute?'打开声音':'静音',-1,bottom,w*.25,61,WHITE,mute,{ico:prefs.mute?'mute':'sound',size:23});
@@ -4164,21 +5368,23 @@ function calibration(){
  pop()
 }
 function helpScreen(){
- coloredWall(YELLOW);let w=portrait?748:970,h=portrait?1072:706;
+ coloredWall(YELLOW);let w=portrait?748:970,h=portrait?1170:740;
  sheet('跟着理想同学打拍子',w,h,PAPER);
  let rows=[
-  ['先看示范','选一关，听完一句再开始。练习会放慢到 0.78 倍。','eye',MINT],
+  ['普通和挑战','点难度或按 C 切换，两档分开记分。慢练为 0.78 倍。','fire',MINT],
   ['白圈合拢就按','白圈对齐黄圈时按键。清脆的敲击声也是落点。','music',YELLOW],
   ['分左右，或一起按','左边用 F，右边用 J。合拍用空格或同时按 F 和 J。','grid',SKY],
   ['绿圈合拢就松','长条开头按住，绿圈合拢松手。音符先听，红叉别按。','time',PINK],
+  ['双人对战  ·  V','1P 用 A S D，2P 用 ← ↑ →。单键或合拍用中间键。','shuffle',MINT],
+  [wide?'大连屏单人  ·  Q':'单人挑战  ·  G',wide?'操作在左，动画在右。点「换屏」对调，副屏不计分。':'挑战开场可选分段练习。每段四小节，可切换原速。','practice',LILAC],
   ['拿到星星','满分 10 万。6.5 万过关，8.4 万两星，9.5 万三星。','star',GOLD]
  ];
- let step=portrait?156:92;
+ let step=portrait?139:77;
  for(let j=0;j<rows.length;j++){
-  let [title,body,ico,c]=rows[j],y=-h*.5+(portrait?166:141)+step*j;
+  let [title,body,ico,c]=rows[j],y=-h*.5+(portrait?164:129)+step*j;
   disc(-w*.5+89,y,31,c,INK,4);icon(ico,-w*.5+89,y,19);
-  head(title,-w*.5+149,y-18,28,INK,w-202,'left');
-  words(body,-w*.5+149,y+23,23,INK2,w-190,'left')
+  head(title,-w*.5+149,y-17,27,INK,w-202,'left');
+  words(body,-w*.5+149,y+19,22,INK2,w-190,'left')
  }
  let y=h*.5-78;
  btn('songs','音乐名单',-w*.18,y,w*.307,74,WHITE,()=>go('songs'),{size:27,ico:'music'});
@@ -4213,21 +5419,23 @@ function songsScreen(){
 }
 function pauseScreen(){
  showGame();hits.length=0;
- rect(0,0,W,H,'#151027a6');let w=portrait?728:804,h=portrait?858:661;
- sheet('演出暂停',w,h,PAPER);
+ rect(0,0,W,H,'#151027a6');if(wide&&!duelMode)swapButton((prefs.swap?.25:.75)*W,H*.5,240);let w=portrait?728:804,h=portrait?858:661;
+ sheet(rival?'对战暂停':run.hard?'挑战暂停':'演出暂停',w,h,PAPER);
  let y=-h*.5;
- let L=LEVELS[stageNumber(run.id,run.b)];
+ let L=levelFor(stageForRun(run,run.b),run.hard);
  words(id2(run.id)+'  '+L.title+'    /    '+L.tag,0,y+121,29,INK,w-51);
  words(L.rule,0,y+174,26,INK,w-56);
- words(timingAdvice(run.S)||'继续时会从当前小节重新数拍。',0,y+216,22,INK2,w-86);
+ words(rival?'继续时两人从同一小节重新数拍。':timingAdvice(run.S)||'继续时会从当前小节重新数拍。',0,y+216,22,INK2,w-86);
  let spacing=portrait?125:95;
  let start=y+(portrait?339:291);
- btn('resume','继续演出',0,start,416,81,RED,resumeGame,{fg:WHITE,ico:'play',size:34,stick:true,r:43,gloss:true});
+ btn('resume',rival?'继续对战':'继续演出',0,start,416,81,RED,resumeGame,{fg:WHITE,ico:'play',size:34,stick:true,r:43,gloss:true});
  btn('restart','重来',-145,start+spacing,250,70,WHITE,retry,{size:27,ico:'again'});
  btn('options','声音设置',145,start+spacing,250,70,WHITE,settingsOpen,{size:27,ico:'gear'});
- btn('review','回看示范',-145,start+spacing*2,250,70,WHITE,()=>choose(run.id),{size:27,ico:'eye'});
+ btn('review',run.section>=0?'选择段落':'回看示范',-145,start+spacing*2,250,70,WHITE,run.section>=0?openSections:()=>choose(run.id),{size:27,ico:'eye'});
  btn('leave','返回选关',145,start+spacing*2,250,70,WHITE,()=>albumOpen(run.id),{size:27,ico:'grid'});
- btn('switch',run.practice?'切回原速挑战':'换成慢速练习',0,start+spacing*3,380,67,MINT,()=>beginSong(run.id,!run.practice),{size:26,ico:'practice'});
+ const mode=run.section>=0?(run.rate===1?'慢速练本段':'原速练本段'):run.practice?(run.hard?'切回原速挑战':'切回正式演出'):'换成慢速练习';
+ if(rival)btn('endMatch','结束对战',0,start+spacing*3,380,67,SKY,()=>go('home'),{size:26,ico:'close'});
+ else btn('switch',mode,0,start+spacing*3,380,67,MINT,switchPractice,{size:26,ico:'practice'});
  pop()
 }
 
@@ -4240,10 +5448,12 @@ function timingAdvice(s){
 function scoreAdvice(s){
  const advice=timingAdvice(s);
  if(advice&&!s.newAll&&s.points<100000)return advice;
- if(s.practice)return '练习不计入纪录，随时可以挑战原速。';
+ if(s.practice)return '练习不计入纪录，随时可以回到原速。';
+ if(s.hard&&s.newAll)return starSum(true)===60?'挑战全三星！60 颗挑战星全部集齐！':'20 场挑战全部过关！来试试全连吧。';
  if(s.newAll)return starSum()===60?'集齐 60 颗星！理想同学的四辑演出全部三星！':'四辑演出全部通关，来收集剩下的星星吧！';
  if(s.points===100000)return '所有动作都正中拍点！';
  if(s.fc)return '全连达成！整首歌没有一次断拍。';
+ if(s.hard&&s.points>=65000&&s.record&&s.prior>0)return '比上次最佳多了 '+(s.points-s.prior).toLocaleString('en-US')+' 分！';
  if(s.trap>1)return '看到红叉时，等它过去再出手。';
  if(s.wrong>3)return '看蓝红标记，蓝色在左，红色在右。';
  if(s.extra>6)return '留意空拍，听到同伴示范先别按。';
@@ -4252,9 +5462,10 @@ function scoreAdvice(s){
  return '听清提示音，再跟着重拍出手。'
 }
 function resultScreen(){
- const s=lastResult,L=LEVELS[s.id],m=L.m,win=s.stars>0,pass=win&&!s.practice;
+ if(rival){duelResultScreen();return}
+ const s=lastResult,L=levelFor(s.id,s.hard),m=L.m,win=s.stars>0,pass=win&&!s.practice;
  let elapsed=t-modeSince;
- coloredWall(win?YELLOW:'#99dffa');
+ coloredWall(s.hard?(win?'#ffa335':'#a396ef'):win?YELLOW:'#99dffa');
  if(win&&!prefs.reduced)for(let i=0;i<72;i++){
   let y=mod(rnd(i+3)*H+(elapsed*.22)*(H+183),H+177)-94;
   let x=rnd(i+8)*W+sin(i*3+elapsed*4)*45;
@@ -4262,9 +5473,9 @@ function resultScreen(){
  }
  const w=portrait?748:1040,h=portrait?1008:702;
  let f=sheet('',w,h);
- let tag=s.practice?'慢速练习':s.newAll?'全场通关！':s.points===100000?'完美演出！':s.fc?'全连达成！':win?'演出成功！':'再来一次';
+ let tag=s.section>=0?'第 '+(s.section+1)+' 段 · '+(s.rate===1?'原速':'慢练'):s.practice?'慢速练习':s.newAll?'全场通关！':s.points===100000?'完美演出！':s.fc?'全连达成！':win?'演出成功！':'再来一次';
  pill(0,-h*.5+54,w*.67,60,INK);
- head(id2(s.id)+'   '+L.title+'    ·    '+tag,0,-h*.5+53,28,PAPER,w*.61);
+ head((s.hard?'挑战  ':'')+id2(s.id)+'   '+L.title+'    ·    '+tag,0,-h*.5+53,28,s.hard?YELLOW:PAPER,w*.61);
  let bob=menuBeat();
  let xx=portrait?-178:-286,yy=portrait?-194:-42;
  place(xx,yy,portrait?.771:.786);
@@ -4277,7 +5488,7 @@ function resultScreen(){
  starLine(cx,sy,s.stars,portrait?2.01:2.49);
  num(s.points.toLocaleString('en-US'),cx,sy+100,portrait?76:84,INK,portrait?313:447);
  if(s.record&&s.points>0)actionChip(cx,sy+173,'新纪录',MINT,23,-.04);
- else words(s.practice?'练习成绩':s.fc?'全连':'最佳  '+(save.records[s.id]?.points||0).toLocaleString('en-US'),cx,sy+166,24,INK2,300);
+ else words(s.practice?'练习成绩':s.fc?'全连':'最佳  '+(ledger(s.hard).records[s.id]?.points||0).toLocaleString('en-US'),cx,sy+166,24,INK2,300);
  let yy2=portrait?3:25,x0=portrait?0:170;
  let ms=s.measured?round(s.delta*1000/s.measured):null,drift=ms===null?'—':(ms<0?'早 ':ms>0?'晚 ':'')+abs(ms);
  let stats=[['完美',s.perfect],['命中',s.good+s.loose],['漏拍',s.miss],['多按',s.extra],['最高连击',s.longest],['平均偏差 ms',drift]];
@@ -4289,17 +5500,353 @@ function resultScreen(){
   words(stats[i][0],x,yy2+43,20,INK2,dist-7)
  }
  let y1=portrait?139:136;
- pill(0,y1,w-92,64,INK);
- words(scoreAdvice(s),0,y1-1,24,WHITE,w-156);
+ if(s.hard){
+  const worst=s.review?.rows[s.review.index],spot=worst?.lost>0;
+  const msg=s.section>=0?'练习不记分，按 R 重练本段':spot&&!timingAdvice(s)?'第 '+(worst.i+1)+' 段失分最多  ·  漏拍 '+worst.miss+'  多按 '+worst.extra:scoreAdvice(s);
+  const tw=portrait?190:223,bw=w-95;
+  pill(-tw/2,y1,bw-tw,64,INK);
+  words(msg,-tw/2,y1-1,23,WHITE,bw-tw-42);
+  btn('sections','分段练习',(bw-tw)/2+5,y1,tw-14,61,YELLOW,openSections,{size:25,ico:'practice',r:31,shadow:5})
+ }else{
+  pill(0,y1,w-92,64,INK);
+  words(scoreAdvice(s),0,y1-1,24,WHITE,w-156)
+ }
  let buttonY=portrait?273:236;
- let nextLabel=s.practice?'正式演出':s.id===20&&win?'回到选关':win?'下一关':'慢速练习';
+ let nextLabel=s.practice?(s.hard?'挑战全曲':'正式演出'):s.id===20&&win?'回到选关':win?'下一关':'慢速练习';
  let nextAction=()=>s.practice?beginSong(s.id,false):!win?beginSong(s.id,true):s.id<20?choose(s.id+1):albumOpen(s.id);
  let ux=portrait?221:300;
  btn('library','选关',-ux,buttonY,portrait?156:216,78,WHITE,()=>albumOpen(s.id),{size:29,ico:'grid'});
- btn('restart','重试',portrait?-37:-33,buttonY,portrait?158:217,78,WHITE,()=>beginSong(s.id,s.practice),{size:29,ico:'again'});
+ btn('restart','重试',portrait?-37:-33,buttonY,portrait?158:217,78,WHITE,retry,{size:29,ico:'again'});
  btn('advance',nextLabel,portrait?189:256,buttonY,portrait?245:287,88,RED,nextAction,{fg:WHITE,ico:'play',size:32,stick:true,gloss:true});
  let sy2=portrait?403:311;
- head('过关  '+passed()+' / 20      ·      星星  '+starSum()+' / 60',0,sy2,22,INK2,491);
+ if(s.hard){
+  let clean=s.measured?(s.absError*1000/s.measured).toFixed(1)+' ms':'—';
+  let ratio=(100*s.perfect/(s.full||chartFor(s.id,true).full)).toFixed(1)+'%';
+  const label='完美率 '+ratio+'    ·    平均误差 '+clean+'    ·    挑战星 '+starSum(true)+' / 60';
+  head(label,0,sy2,22,INK2,w-74);
+ }else head('过关  '+passed()+' / 20      ·      星星  '+starSum()+' / 60',0,sy2,22,INK2,491);
+ pop()
+}
+
+
+// parts
+// Four-bar practice. Nothing on this page mutates the saved score.
+let workshop=null;
+function openSections(){
+ if(duelMode||!challenge||!['intro','pause','result'].includes(scene))return;
+ const id=selected,track=HARD_BOOK[id],report=reviews.get(id),items=[];
+ for(let k=0;k<track.N/16;k++){
+  const chart=practiceChart(track,k),row=report?.rows[k];
+  items.push({k,title:sectionTitle(id,k),count:chart.full,row})
+ }
+ const home=items.reduce((a,v)=>v.count>a.count?v:a).k;
+ const loss=report?.rows[report.index].lost>0;
+ const target=loss?report.index:home;
+ const pos=run?.section>=0?run.section:scene==='pause'?clamp(floor(run.frozen/16),0,items.length-1):target;
+ workshop={id,items,from:scene,rate:run?.section>=0?run.rate:.78,pos,target,loss};
+ stopPreview();cutSong();resetPads();transition('segments');
+ announce('挑战分段练习。选择四个小节，练习不计入最佳成绩。')
+}
+function closeSections(){
+ const prev=workshop?.from;workshop=null;
+ if(prev==='pause'||prev==='result')transition(prev);
+ else choose(selected)
+}
+function train(k){
+ if(!workshop||!workshop.items[k])return;
+ const {id,rate}=workshop;workshop=null;
+ beginSong(id,true,false,k,rate)
+}
+function sectionKey(k,ok){
+ const s=workshop;
+ let dx={ArrowLeft:-1,ArrowRight:1,ArrowDown:2,ArrowUp:-2}[k];
+ if(dx){s.pos=mod(s.pos+dx,s.items.length);focusMode=false;focusId=''}
+ else if(k==='KeyT')s.rate=s.rate===1?.78:1;
+ else if(/^Digit[0-9]$/.test(k))train(mod(Number(k.at(-1))-1,10));
+ else if(ok)train(s.pos)
+}
+function sectionScreen(){
+ const s=workshop,L=EXPERT[s.id],list=s.items;
+ const tall=portrait&&H>1070,n=ceil(list.length/2);
+ const w=portrait?752:1040,step=tall?142:85,first=tall?296:243;
+ const h=first+n*step+(tall?81:65);
+ coloredWall(L.c);sheet('分段练习',w,h,PAPER);
+ const top=-h/2;
+ words(id2(s.id)+'  '+L.title+'     ·     每段 4 小节     ·     练习不记分',0,top+(tall?119:103),23,INK2,w-90);
+ const speedY=top+(tall?184:155),cw=(w-94)*.5;
+ for(let i=0;i<2;i++){
+  const rate=i?1:.78,lit=s.rate===rate;
+  btn('tempo'+i,i?'原速  ×1.00':'慢速  ×0.78',(i?1:-1)*(tall?141:127),speedY,tall?259:234,tall?70:56,lit?INK:WHITE,()=>{s.rate=rate},{fg:lit?YELLOW:INK,size:tall?28:24,r:35,shadow:5,ico:lit?'check':''})
+ }
+ const hint=s.loss?'黄底是上轮失分最多的一段':'黄底是拍点最密的一段';
+ words(hint+'，点选任一段开始',0,top+first-29,tall?25:22,INK2,w-74);
+ for(let item of list){
+  const {k,row}=item,x=(k%2?1:-1)*(cw*.5+11),y=top+first+step*(floor(k/2)+.5);
+  const hotId='part'+k,rec=k===s.target,lit=k===s.pos||hover===hotId;
+  let ht=step-(tall?17:13);
+  const label=item.title,summary=row?round(row.perfect/row.full*100)+'% 完美   漏 '+row.miss:item.count+' 个拍点';
+  place(x,y);
+  panel(-cw*.5,-ht*.5,cw,ht,tall?26:20,rec?YELLOW:WHITE,4.5,5);
+  if(lit)box(-cw*.5+5,-ht*.5+5,cw-10,ht-10,tall?21:16,null,VIOLET,4);
+  const cx=-cw*.5+43;
+  disc(cx,0,24,INK);num(id2(k+1),cx,0,21,WHITE,41);
+  if(portrait){
+   head(label,cx+39,tall?-20:-13,tall?27:23,INK,cw-119,'left');
+   words(summary,cx+39,tall?21:14,tall?23:19,INK2,cw-119,'left')
+  }else{
+   head(label,cx+38,0,25,INK,183,'left');
+   words(summary,cw*.5-49,0,22,INK2,155,'right')
+  }
+  icon('play',cw*.5-27,0,15);
+  hot(hotId,'练习第 '+(k+1)+' 段 '+label+' '+summary,0,0,cw,ht,()=>train(k));
+  pop()
+ }
+ words(portrait?'慢速练动作，原速用挑战判定':'方向键选段    ·    T 换速度    ·    回车开练    ·    Esc 返回',0,h*.5-(tall?41:34),tall?24:21,INK2,w-70);
+ pop()
+}
+
+
+// versus
+// Local versus. Each half is its own playable stage, including on phones.
+// A shared countdown, track and ribbon guarantee exactly the same chart.
+function playerSwitch(x,y,w,h){
+ const q=w/2;
+ place(x,y);
+ pill(0,4,w,h,INK,INK,5);pill(0,0,w,h,INK,INK,5);
+ for(const two of [false,true]){
+  const cx=two?q*.5:-q*.5,id=two?'two':'one',lit=two===duelMode;
+  if(lit||hover===id||focusId===id)pill(cx,0,q-7,h-10,lit?(two?MINT:WHITE):'#534475');
+  head(two?'双人':'单人',cx,-1,27,lit?INK:WHITE,q-22);
+  hot(id,two?'双人对战':'单人模式',cx,0,q-1,h+4,()=>setPlayers(two),{selected:lit})
+ }
+ pop()
+}
+function duelDetail(L){
+ if(L.detail.includes('空格'))return L.detail.split('。')[0]+'。金色按 1P 的 S、2P 的 ↑，或点「合」。';
+ return L.detail
+}
+function matchLabel(id,x,y,w){
+ const width=min(w,192);
+ pill(x,y,width,42,INK);
+ num('1P',x-width*.33,y,22,SKY,40);
+ words(chartFor(id).full+' 拍',x,y-1,19,WHITE,width*.39);
+ num('2P',x+width*.33,y,22,RIGHT,40)
+}
+function duelSummary(L){
+ const pos=portrait?'上屏 1P，下屏 2P':'左屏 1P，右屏 2P';
+ return pos+'   ·   同曲对战，分高者胜'
+}
+function duelLegend(L,x,y,w){
+ const solo=!L.split&&!L.remix,both=L.duo||L.remix;
+ let text=solo?['单键  S','单键  ↑']:both?['A   S   D','←   ↑   →']:['A   /   D','←   /   →'];
+ place(x,y);const span=w*.5-7;
+ for(let i=0;i<2;i++){
+  const x=(i?1:-1)*(span*.5+7),col=i?RIGHT:SKY;
+  pill(x,0,span,59,INK);
+  pill(x-span*.5+39,0,61,44,col);
+  num(i+1+'P',x-span*.5+39,-1,25,INK,49);
+  head(text[i],x+31,-1,27,WHITE,span-94)
+ }
+ pop()
+}
+function duelStart(L,bw,y,compact=false){
+ const w=bw*.692;
+ btn('play','开始对战',bw*.152,y,w,compact?75:92,RED,()=>beginSong(L.id),{ico:'play',fg:WHITE,r:47,gloss:true,stick:true,size:36});
+ versusMark(-bw*.365,y,compact?1.06:1.13)
+}
+function duelGame(){
+ const w=portrait?W:W/2,h=portrait?H/2:H;
+ duelStage(run,0,0,w,h);
+ duelStage(rival,portrait?0:w,portrait?h:0,w,h);
+ if(portrait)rect(0,h-4,W,8,INK);else rect(w-4,0,8,H,INK)
+}
+function duelStage(r,x,y,width,height){
+ const sc=min(width/898,height/751,1.15),w=width/sc,h=height/sc,cx=w*.5;
+ const one=r.player===1,col=one?SKY:RIGHT,other=one?rival:run;
+ const id=one?'1P':'2P',s=r.S,lead=s.points-other.S.points;
+ place(x,y,sc);g.beginPath();g.rect(0,0,w,h);g.clip();
+ const p=renderStage(r,0,0,w,h,'duel');
+ cheer(p,w,h,false);
+ // A solid curved deck keeps the dense notes readable against any scenery.
+ const edge=h-(prefs.rail?211:120);
+ g.beginPath();g.moveTo(0,edge);g.quadraticCurveTo(cx,edge-40,w,edge);
+ g.lineTo(w,h);g.lineTo(0,h);g.closePath();paint('#342649',INK,13);
+ for(let i=-1;i<ceil(w/138)+2;i++)seg(i*138,h,i*138+76,edge+11,'#422f5b',43);
+ rect(0,h-9,w,9,col);
+ const ky=h-73,ry=ky-112;
+ const limit=min(w-94,990),stripe=min(w-82,1010);
+ if(prefs.rail)rail(p,cx,ry,stripe,1.02);
+ let first=livePads.length;
+ pads(p,cx,ky,limit,88,false);
+ // Hit tests live in the root coordinate space. Keep the space between
+ // controls and the surrounding stage playable, too.
+ for(let j=first;j<livePads.length;j++){
+  const k=livePads[j];k.x=x+k.x*sc;k.y=y+k.y*sc;k.w*=sc;k.h*=sc
+ }
+ if(w>1300){
+  const dx=(w-stripe)*.25;
+  beatMeter(dx,h-72,30,p.b,col);
+  pill(w-dx,h-71,117,50,INK,WHITE,3);
+  num(clockStr(max(0,r.N-r.b)*r.spb),w-dx,h-73,26,WHITE,99)
+ }
+ // Score banner and timing feedback stay out of the moving target area.
+ panel(23,20,261,72,36,INK,5,4);
+ pill(73,56,85,59,col);num(id,73,55,35,INK,72);
+ num(s.points.toString().padStart(6,'0'),193,54,38,WHITE,150);
+ const stageTitle=(r.id===20?id2(1+floor(clamp(p.b,0,r.N-.01)/16))+' 幕  ':id2(r.id)+'  ')+p.L.title;
+ const midWidth=min(425,w-592);
+ const top=stageTitle+(r.hard?'  ·  挑战':'');
+ pill(cx,51,midWidth,56,WHITE,INK,5);
+ head(top,cx,50,28,INK,midWidth-32);
+ scoreProgress(cx,95,midWidth-16,p.b,r.N,col,r.id===20);
+ const info=callResult(p),hit=info?.z;
+ pill(w-199,56,171,59,INK,WHITE,3);
+ num(s.chain,w-227,54,32,YELLOW,87);head('连击',w-162,55,25,WHITE,61);
+ orb(one?'pause':'pause2',id+' 暂停',w-62,54,32,'pause',pauseGame,col);
+ const centerY=clamp(125+(h-751)*.24,129,234);
+ let tag=lead===0?'平分':lead>0?'领先 '+lead:'落后 '+abs(lead);
+ const kind=lead===0?WHITE:lead>0?MINT:RIGHT;
+ pill(146,centerY,218,48,INK,WHITE,3);
+ head(tag,146,centerY-1,24,kind,195);
+ let response=info?.str||(r.b<r.begin?'准备':r.b>r.N-.5?'结束':'跟拍');
+ let fg=info?.c||WHITE;
+ const amplitude=prefs.reduced?0:kick(info?.age??10,.19);
+ sticker(response,w-147,centerY-2,40+7*amplitude,fg,232,10);
+ if(r.hard&&hit?.q>0&&h>857){
+  let ms=round(hit.delta*1000);
+  pill(w-144,centerY+49,151,37,INK);
+  words(!ms?'正中':(ms<0?'早 ':'晚 ')+abs(ms)+' ms',w-144,centerY+48,22,fg,131)
+ }
+ let prompt=currentPrompt(p,true);
+ if(prompt){
+  const pw=min(w-562,max(191,43+prompt.length*26));
+  pill(cx,centerY+18,pw,47,INK,WHITE,3);
+  head(prompt,cx,centerY+17,25,p.mark?.contact?YELLOW:WHITE,pw-24)
+ }
+ const n=r.begin-p.b;
+ if(n>0){
+  const mini=n<=1.05&&r.notes.some(k=>k.at>=r.begin&&k.at<=r.begin+1.1);
+  const s=mini?.45:.87;
+  place(cx,mini?max(211,centerY+98):(h-63)*.5,s*(1+(prefs.reduced?0:.11*p.u)),-.04);
+  jag(0,0,112,103,10,YELLOW,INK,7,.76);
+  sticker(String(clamp(ceil(n),1,4)),-4,-3,107,WHITE,116,14,INK,true);
+  pop();
+  if(n>1.19){
+   const label=p.L.split?(one?(p.L.duo?'A 左  ·  S 合  ·  D 右':'A 左     D 右'):(p.L.duo?'← 左  ·  ↑ 合  ·  → 右':'← 左     → 右')):one?'S  键':'↑  键';
+   const side=portrait?(one?'点上屏':'点下屏'):(one?'点左屏':'点右屏');
+   const by=(h-63)*.5+146;
+   pill(cx,by,493,58,INK,WHITE,4);
+   head(side+'    /    '+label,cx,by-1,27,WHITE,460)
+  }
+ }
+ box(4,4,w-8,h-8,9,null,INK,9);
+ box(10,10,w-20,h-20,8,null,col,6);
+ pop()
+}
+
+// Results adapt to the physical seam. On a panoramic display each person
+// sees their own report and can start the next round from their own side.
+function duelCard(r,x,y,winner,stack=false){
+ const won=r.player===winner,tied=winner===0,accent=r.player===1?SKY:RIGHT;
+ const S=r.S,w=stack?664:480,h=stack?364:414;
+ const chain=S.longest===r.chart.full&&!S.extra,tag=chain?'全连':letter(S.points);
+ place(x,y,1,won?-.012:.009);
+ if(won)box(-w/2-8,-h/2-9,w+16,h+23,39,null,YELLOW,12);
+ panel(-w/2,-h/2,w,h,35,WHITE,7,10);
+ const top=33-h/2;
+ pill(-w/2+82,top+14,112,61,accent,INK,5);
+ num(r.player+'P',-w/2+82,top+13,36,INK,88);
+ pill(w/2-78,top+14,111,58,INK);
+ head(tag,w/2-78,top+13,30,YELLOW,91);
+ head(tied?'本轮平局':won?'本轮胜者':'再接再厉',0,top+12,30,INK,w-301);
+ const middle=stack?-39:-37,xx=stack?-204:-134;
+ const happy=won||tied;
+ dance(xx,middle+(stack?24:31),stack?.583:.627,won?'crown':r.L.hat==='crown'?'phones':r.L.hat,2*t,{state:happy?'happy':'',look:.45,hop:happy?13:4});
+ if(won)for(let d of [-1,1])flash(xx+d*83,middle-41+8*sin(t*5+d),18,YELLOW,INK,3);
+ const px=stack?100:86;
+ num(String(S.points).padStart(6,'0'),px,middle-16,stack?83:64,INK,stack?347:245);
+ const label=S.measured?'平均偏差  '+round(S.absError*1000/S.measured)+' ms':'未命中';
+ pill(px,middle+38,stack?296:208,44,PAPER,INK,3);
+ words(label,px,middle+37,22,INK,stack?272:186);
+ const names=['完美','最长连击','漏拍','多按'],values=[S.perfect,S.longest,S.miss,S.extra];
+ const y2=h*.5-81,sx=(w-42)/4;
+ box(-w*.5+17,y2-62,w-34,121,23,INK);
+ for(let i=0;i<4;i++){
+  const dx=(i-1.5)*sx;
+  if(i)seg(dx-sx*.5,y2-41,dx-sx*.5,y2+41,'#534365',3);
+  words(names[i],dx,y2-25,22,WHITE,sx-13);
+  num(values[i],dx,y2+19,39,i===0?YELLOW:i===1?MINT:WHITE,sx-15)
+ }
+ pop()
+}
+function scoreSeries(cx,cy,sc=1){
+ const {wins}=matchResult;
+ place(cx,cy,sc);pill(0,0,516,55,INK,WHITE,3);
+ head('本场',-199,-1,23,PAPER,86);num('1P',-122,-1,28,SKY,69);
+ num(wins[1]+'  ∶  '+wins[2],-11,-1,29,WHITE,136);
+ num('2P',99,-1,28,RIGHT,69);head(wins[0]+' 平',184,-1,23,PAPER,86);
+ pop()
+}
+function matchControls(y,small=false,second=false){
+ const other=second?'2':'',d=small?218:278,s=small?.81:1;
+ place(0,y);
+ btn('exit'+other,'选关',-d,0,s*221,79,WHITE,()=>albumOpen(run.id),{ico:'grid',size:31,r:40});
+ btn('again'+other,'再战',0,0,s*248,86,YELLOW,retry,{ico:'again',size:33,r:42});
+ btn('advance'+other,run.id===20?'首关':'下一关',d,0,s*254,86,RED,()=>choose(run.id%20+1),{fg:WHITE,ico:'play',size:33,r:44,stick:true,gloss:true});
+ pop()
+}
+function duelResultScreen(){
+ const {winner,delta}=matchResult,sel=winner===1?SKY:winner===2?RIGHT:YELLOW;
+ const title=winner?winner+'P 获胜！':'平分秋色！';
+ const song=id2(run.id)+'  '+run.L.title+'  ·  '+(run.hard?'挑战':'普通');
+ const margin=winner?'相差 '+delta+' 分':'双方同分';
+ coloredWall(sel);
+ if(!prefs.reduced)for(let i=0;i<49;i++){
+  const x=rnd(i+17)*W,y=mod((t-modeSince)*172+rnd(i+123)*H,H+52)-26;
+  place(x,y,.62+.6*rnd(i+91),t*2.4+i);
+  box(-7,-12,14,24,2,[YELLOW,MINT,WHITE,ROSE,VIOLET][i%5],INK,2.5);pop()
+ }
+ if(wide){
+  const w=W*.5,k=min(w/1122,H/822);
+  rect(w-4,0,8,H,INK);
+  for(const r of [run,rival]){
+   const other=r===run?rival:run;
+   place(w*(r.player-.5),H/2,k);
+   sticker(title,0,-329,73,WHITE,546,15);
+   orb(r.player===1?'endMatch':'endMatch2','结束对战，返回首页',466,-332,34,'home',()=>go('home'));
+   duelCard(r,-227,-24,winner);
+   const px=293;
+   pill(px,-198,434,70,INK);
+   head(song,px,-199,29,WHITE,394);
+   versusMark(px,-98,1.3);
+   head('对手 '+other.player+'P     '+other.S.points+' 分',px,-8,37,INK,448);
+   head(margin,px,60,29,INK,432);
+   scoreSeries(px,143,.936);
+   matchControls(292,false,r.player===2);
+   pop()
+  }
+  return
+ }
+ const stack=portrait&&H>1030;
+ const k=stack?min((W-55)/720,(H-116)/1160):min((W-81)/1104,(H-98)/749);
+ place(W*.5,(H-35)*.5,k);
+ let top=stack?-516:-329;
+ sticker(title,0,top,stack?80:67,WHITE,491,15);
+ orb('endMatch','结束对战，返回首页',stack?301:484,top,34,'home',()=>go('home'));
+ pill(0,top+78,stack?649:685,50,INK);
+ words(song+'     /     '+margin,0,top+76,25,WHITE,591);
+ if(stack){
+  duelCard(run,0,-205,winner,true);
+  duelCard(rival,0,206,winner,true);
+  scoreSeries(0,448);
+  matchControls(547,true)
+ }else{
+  duelCard(run,-273,-5,winner);
+  duelCard(rival,273,-5,winner);
+  versusMark(0,-26,.92);
+  scoreSeries(0,255);
+  matchControls(341)
+ }
  pop()
 }
 
@@ -4315,6 +5862,8 @@ function transition(s){
 function go(s){
  ++loadingSeq;
  let from=scene;
+ if(s==='home'){challenge=false;duelMode=false;matchScore=[0,0,0];matchResult=null}
+ if(['home','library','intro'].includes(s))updateLink(s);
  if(s==='songs'){if(from!=='songs')songsFrom=from;songPage=album;soloPreview=-1}
  if(s==='help'&&from!=='songs')helpFrom=from;
  if(s!=='play')cutSong();
@@ -4323,10 +5872,10 @@ function go(s){
  }else if(['home','library','help'].includes(s))startPreview(0);
  else if(s==='songs')stopPreview();
  if(s!=='pause'&&s!=='settings')resetPads();
- if(['home','library','intro'].includes(s))run=null;
+ if(['home','library','intro'].includes(s))run=rival=null;
  if(s!=='intro')demo=null;
  transition(s);
- announce(({library:'选关，'+CHAPTERS[album],intro:LEVELS[selected]?.title+'。'+LEVELS[selected]?.rule,help:'玩法说明',home:'理想同学，节拍派对',settings:'声音与校准',songs:'音乐名单'})[s]||'')
+ announce(({library:(duelMode?'双人对战，':'')+(challenge?'挑战选关，':'普通选关，')+CHAPTERS[album],intro:(duelMode?'双人对战。':'')+(challenge?'挑战。':'普通。')+levelFor(selected)?.title+'。'+levelFor(selected)?.rule,help:'玩法说明',home:'理想同学，节拍派对',settings:'声音与校准',songs:'音乐名单'})[s]||'')
 }
 function goBack(){
  switch(scene){
@@ -4337,6 +5886,7 @@ function goBack(){
  case 'play':pauseGame();break;
  case 'help':go(helpFrom);break;
  case 'songs':go(songsFrom);break;
+ case 'segments':closeSections();break;
  case 'settings':
   if(settingsFrom==='pause')transition('pause');else go(settingsFrom);break;
  case 'calibration':
@@ -4356,6 +5906,7 @@ function paintFrame(){
  case 'library':library();break;
  case 'intro':prelude();break;
  case 'settings':settingsScreen();break;
+ case 'segments':sectionScreen();break;
  case 'help':helpScreen();break;
  case 'songs':songsScreen();break;
  case 'calibration':calibration();break;
@@ -4380,7 +5931,7 @@ function animate(now){
  if(resizeNext){fitCanvas();resizeNext=false}
  try{
   advance();
-  let anim=['intro','play','loading','home','result','calibration'].includes(scene)||scene==='library'&&(wide||portrait)||wide&&['settings','help','songs'].includes(scene);
+  let anim=['intro','play','loading','home','result','calibration'].includes(scene)||scene==='library'&&(wide||portrait)||wide&&['settings','help','songs','segments'].includes(scene);
   if(dirty||anim||t<tipTimer+.14)paintFrame()
  }catch(e){
   if(!onceError){onceError=true;console.error(e);toast('显示异常，请按 Esc 返回',4)}
@@ -4420,8 +5971,17 @@ function keys(e,down){
  if(k==='KeyM'){mute();return}
  if(k==='KeyP'&&(scene==='play'||scene==='pause')){scene==='play'?pauseGame():resumeGame();return}
  if(scene==='play'){
-  if(k in sides)padDown('key'+k,sides[k],e.timeStamp);
+  if(k==='KeyQ'&&wide&&!duelMode){sideSwap();return}
+  if(k in sides)padDown('key'+k,sides[k],e.timeStamp,undefined,rival&&k.startsWith('Arrow')?2:1);
   else if(k==='KeyR')retry();
+  return
+ }
+ if(k==='KeyV'&&['home','library','intro'].includes(scene)){
+  if(scene==='home')openVersus();else setPlayers(!duelMode);
+  return
+ }
+ if(k==='KeyC'&&['home','library','intro'].includes(scene)){
+  if(scene==='home')openChallenge();else setMode(!challenge);
   return
  }
  if(scene==='calibration'&&k==='Space'&&!cal?.ready){countCal(e.timeStamp);return}
@@ -4431,6 +5991,8 @@ function keys(e,down){
  }
  let ok=k==='Enter'||k==='Space'||k==='NumpadEnter';
  if(ok&&focusMode&&focusId){keyActivation(focusId);return}
+ if(k==='KeyG'&&challenge&&!duelMode&&['intro','result'].includes(scene)){openSections();return}
+ if(scene==='segments'){sectionKey(k,ok);return}
  let delta=k==='ArrowLeft'?-1:k==='ArrowRight'?1:0;
  if(scene==='home'){
   if(ok)keyActivation('start');else if(delta||k==='ArrowDown'||k==='KeyL')albumOpen();else if(k==='KeyH')go('help')
@@ -4440,7 +6002,7 @@ function keys(e,down){
   else if(ok)choose(selected);
   else if(/^Digit[1-5]$/.test(k))choose(album*5+Number(k.at(-1)))
  }else if(scene==='intro'){
-  if(delta)choose(selected+delta);else if(ok)beginSong(selected,false);else if(k==='KeyT')beginSong(selected,true)
+  if(delta)choose(selected+delta);else if(ok)beginSong(selected,false);else if(k==='KeyT'&&!duelMode)beginSong(selected,true)
  }else if(scene==='pause'){
   if(ok)resumeGame();else if(k==='KeyR')retry();else if(k==='KeyL')albumOpen()
  }else if(scene==='result'){
@@ -4467,10 +6029,12 @@ function pressedPointer(e){
   pressControl(k,e,x,y);return
  }
  if(scene==='play'){
-  const L=LEVELS[stageNumber(run.id,run.b)];
-  let direct=livePads.some(k=>abs(x-k.x)<k.w/2+12&&abs(y-k.y)<k.h*.63+12);
-  if(L.scratch&&!direct){dragPads.set(id,{x,y,side:0,origin:e.timeStamp});return}
-  padDown(id,padAt(x,y),e.timeStamp)
+  if(wide&&!duelMode&&(x>=W*.5)!==prefs.swap)return;
+  const L=LEVELS[stageForRun(run,run.b)];
+  const player=playerAt(x,y);
+  let direct=livePads.some(k=>k.player===player&&abs(x-k.x)<k.w/2+12&&abs(y-k.y)<k.h*.63+12);
+  if(L.scratch&&!direct){dragPads.set(id,{x,y,side:0,player,origin:e.timeStamp});return}
+  padDown(id,padAt(x,y,player),e.timeStamp,undefined,player)
  }else if(scene==='calibration')countCal(e.timeStamp);
  else if(scene==='home'){startPreview(0);jamAt=t;fx('drum',.89)}
 }
@@ -4483,7 +6047,7 @@ function movedPointer(e){
   let moved=(x-a.x)/scaleX;
   if(abs(moved)>=19&&(a.side===0||a.side!==(moved<0?1:2))){
    if(a.side)padUp(id,e.timeStamp);
-   a.side=moved<0?1:2;a.x=x;padDown(id,a.side,e.timeStamp)
+   a.side=moved<0?1:2;a.x=x;padDown(id,a.side,e.timeStamp,undefined,a.player)
   }else if(a.side&&(a.side===1&&x<a.x||a.side===2&&x>a.x))a.x=x;
   return
  }
@@ -4495,8 +6059,8 @@ function movedPointer(e){
 }
 function liftedPointer(e,cancelled=false){
  let id='p'+e.pointerId,drag=dragPads.get(id);
- if(cancelled&&pressed.has(id)&&scene==='play'){pauseGame();return}
- if(drag?.side===0&&!cancelled&&scene==='play')padDown(id,padAt(drag.x,drag.y),drag.origin);
+ if(cancelled&&(pressed.has(id)||rival?.keys.has(id)||drag)&&scene==='play'){pauseGame();return}
+ if(drag?.side===0&&!cancelled&&scene==='play')padDown(id,padAt(drag.x,drag.y,drag.player),drag.origin,undefined,drag.player);
  if(pointers.has(id)){
   let kind=pointers.get(id).id;
   if(kind==='guide')fx('wood',.9,1,0,true);
@@ -4533,10 +6097,46 @@ document.addEventListener('visibilitychange',()=>document.hidden?leaving():focus
 for(let evt of ['resize','orientationchange','fullscreenchange'])window.addEventListener(evt,()=>resizeNext=true);
 window.visualViewport?.addEventListener('resize',()=>resizeNext=true);
 new ResizeObserver(()=>resizeNext=true).observe(main);
+function updateLink(s){
+ // Keep a clean root address for normal sessions. Links opened from the
+ // guide and all challenge links follow the currently selected difficulty.
+ if(!location.hash&&!challenge&&!duelMode)return;
+ const mode=challenge?'&mode=challenge':'';
+ let fragment=s==='intro'?'#stage='+selected+mode+(duelMode?'&players=2':'')
+   :s==='library'?(duelMode?'#versus'+mode:challenge?'#challenge':''):'';
+ if(fragment===location.hash)return;
+ try{history.replaceState(history.state,'',location.href.split('#')[0]+fragment)}catch{}
+}
+function openChallenge(){duelMode=false;challenge=true;albumOpen(ledger(true).next)}
+function openVersus(hard=false){
+ duelMode=true;challenge=hard;matchScore=[0,0,0];matchResult=null;
+ albumOpen(1)
+}
+function setPlayers(two){
+ if(duelMode===two||!['library','intro'].includes(scene))return;
+ duelMode=two;
+ if(!two){matchScore=[0,0,0];matchResult=null}
+ updateLink(scene);dirty=true;
+ announce((two?'同屏双人对战。1P 用 A、S、D。2P 用左、上、右。':'单人模式。')+(challenge?'挑战':'普通')+'难度。')
+}
+function setMode(hard){
+ if(!['library','intro'].includes(scene)||challenge===hard)return;
+ challenge=hard;
+ if(scene==='intro')choose(selected);
+ else{
+  updateLink(scene);dirty=true;
+  announce((duelMode?'双人对战。':'')+(challenge?'挑战':'普通')+'选关，'+CHAPTERS[album]+'。')
+ }
+}
 function linkedStage(){
- const link=location.hash.match(/^#stage=(\d{1,2})$/);
- const id=link&&Number(link[1]);
- if(id>=1&&id<=20)choose(id)
+ if(location.hash==='#challenge'){openChallenge();return}
+ if(!location.hash){if(scene!=='home')go('home');return}
+ const params=new URLSearchParams(location.hash.slice(1)),hard=params.get('mode')==='challenge';
+ if(params.has('versus')){openVersus(hard);return}
+ const id=Number(params.get('stage'));
+ if(Number.isInteger(id)&&id>=1&&id<=20){
+  challenge=hard;duelMode=params.get('players')==='2';matchScore=[0,0,0];matchResult=null;choose(id)
+ }
 }
 window.addEventListener('hashchange',linkedStage);
 fitCanvas();linkedStage();paintFrame();$('loading').hidden=true;requestAnimationFrame(animate);

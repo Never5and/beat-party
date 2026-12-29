@@ -2,7 +2,9 @@
 
 **[立即试玩](https://never5and.github.io/beat-party/)**　·　[试听音乐和选关](https://never5and.github.io/beat-party/guide.html)　·　[20 关图鉴](https://never5and.github.io/beat-party/stages.jpg)
 
-四辑 20 关，每关一首歌。先听同伴敲鼓，下一拍接上。想试试别的节奏，可以直接从下面任一关开始。
+**[双人对战](https://never5and.github.io/beat-party/#versus)**　·　**[挑战选关](https://never5and.github.io/beat-party/#challenge)**　·　[双人挑战](https://never5and.github.io/beat-party/#versus&mode=challenge)
+
+四辑 20 关，每关一首歌，普通和挑战共 40 套谱面。先听同伴敲鼓，下一拍接上。想试试别的节奏，可以直接从下面任一关开始。
 
 | 演出 | 推荐试玩 | 怎么玩 |
 | --- | --- | --- |
@@ -10,6 +12,23 @@
 | 海风巡演 | [07 螃蟹照相馆](https://never5and.github.io/beat-party/#stage=7) | 螃蟹入镜就拍，碰上海胆要停一拍 |
 | 霓虹夜班 | [14 搓碟高手](https://never5and.github.io/beat-party/#stage=14) | 按箭头左右搓碟，长箭头要按住再松开 |
 | 星际返场 | [20 全员返场](https://never5and.github.io/beat-party/#stage=20) | 每 16 拍换一幕，最后和十位同伴合奏 |
+
+## 同屏双人对战
+
+在同一台设备上，一起打同一首歌。首页点「双人对战」，或按 V 切换人数。横屏左边是 1P，右边是 2P。竖屏上下分区。点自己区域的按钮，或共用键盘。
+
+| 玩家 | 左 | 单键 / 合拍 | 右 |
+| --- | --- | --- | --- |
+| 1P | A | S | D |
+| 2P | ← | ↑ | → |
+
+同一把的分数和连击各自计算。高分取胜，同分平局。可连续再战或换关，对战不写入单人纪录。试试 [15 午夜快车](https://never5and.github.io/beat-party/#stage=15&players=2) 或 [17 磁力工厂 · 双人挑战](https://never5and.github.io/beat-party/#stage=17&mode=challenge&players=2)。
+
+## 单人挑战和大连屏
+
+选关和示范页按 C 切换普通和挑战。挑战增加切分、连打、密集按松等变化，完美判定为 ±45 毫秒。两档分开收集星星。按 G 进入四小节分段练习，可选原速或 0.78 倍，练习不更新纪录。
+
+超宽屏进入单人演出后，默认在左侧操作。右侧有随节拍和击打变化的动画，例如冲浪时会有海豚跃出海面。点「换屏」或按 Q 即可左右对调。请在安全停车后使用车载屏幕。
 
 ## 怎样对准拍点
 
@@ -21,10 +40,10 @@
 
 <a href="https://never5and.github.io/beat-party/"><img src="docs/qr.png" width="180" alt="扫描二维码打开理想同学节拍派对"></a>
 
-- 手机点屏幕，电脑按空格接拍。蓝色按 F，红色按 J，金色按空格或同时按 F 和 J。
+- 单人模式用手机点操作区，电脑按空格接拍。蓝色按 F，红色按 J，金色按空格或同时按 F 和 J。
 - 遇到长条，按住直到「松」字进黄圈。红叉表示休止。按 Esc 暂停，R 重新开始。
 - 演出前可选 0.78 倍慢练。使用蓝牙耳机时，建议先打开齿轮菜单做一次跟拍校准。
-- 成绩保存在当前浏览器。超宽屏支持舞台换边。车载屏请在安全停车后游玩。
+- 成绩保存在当前浏览器。切换设备或清理浏览器数据后，无法自动同步。
 
 [![20 个关卡的舞台与节奏](https://never5and.github.io/beat-party/stages.jpg)](https://never5and.github.io/beat-party/guide.html)
 
