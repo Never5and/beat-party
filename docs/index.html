@@ -1108,7 +1108,8 @@ restore();
 // are physical-style game effects. No timekeeping relies on animation frame count.
 let audioCtx=null,mainBus,musicBus,sfxBus,guideBus,mixLag=.04,lagReady=false;
 let audioRef=0,audioError='',decoded=new Map(),pending=new Map(),fxCache=new Map();
-let preview=null,live=null,previewEpoch=0,lastAudioNow=0,lastLagRead=-3;
+let preview=null,live=null,previewEpoch=0,lastLagRead=-3;
+let clockBase=null,clockSample=-10,displayPeriod=1/60;
 const activeCues=new Set();
 function wireSound(ctx){
  audioCtx=ctx;
@@ -1132,6 +1133,9 @@ function unlockSound(){
   try{
    const C=window.AudioContext||window.webkitAudioContext;
    wireSound(new C({latencyHint:'interactive'}));
+   const reset=()=>{lagReady=false;clockBase=null;lastLagRead=-3};
+   audioCtx.addEventListener?.('statechange',reset);
+   audioCtx.addEventListener?.('sinkchange',reset);
    mixLag=clamp((audioCtx.baseLatency||.005)+(audioCtx.outputLatency||.02),0,.36);
    let s=audioCtx.createBufferSource();s.buffer=audioCtx.createBuffer(1,1,22050);s.connect(sfxBus);s.start()
   }catch(e){audioError='浏览器无法启用声音，请使用新版浏览器';toast(audioError);return false}
@@ -1150,25 +1154,43 @@ function mute(){
  prefs.mute=!prefs.mute;setVolumes();persist();if(!prefs.mute)fx('tap');
  if(!preview&&['home','library','help'].includes(scene))startPreview(0)
 }
+// Map an event's performance timestamp to the sample reaching the speakers.
+// A render quantum is not a clock tick for the player's hands. Between fresh
+// output samples, project along the DOM timeline and reject stale estimates.
 function updateLag(){
- if(!audioCtx||audioCtx.state!=='running'||t-lastLagRead<.108)return;
+ if(dt>.004&&dt<.045)displayPeriod=lerp(displayPeriod,dt,.12);
+ if(!audioCtx||audioCtx.state!=='running'||t-lastLagRead<.031)return;
  lastLagRead=t;
- let now=audioCtx.currentTime,estimated=(audioCtx.baseLatency||.004)+(audioCtx.outputLatency||.018);
+ const wallNow=performance.now()*.001,now=audioCtx.currentTime;
+ let delay=(audioCtx.baseLatency||.004)+(audioCtx.outputLatency||.018);
+ let projected=now-clamp(delay,0,.72);
  if(typeof audioCtx.getOutputTimestamp==='function'){
-  const stamp=audioCtx.getOutputTimestamp(),delta=(performance.now()-stamp.performanceTime)*.001;
-  if(stamp.contextTime>.001&&delta>-.3&&delta<.16){
-   let e=now-stamp.contextTime-delta;
-   if(e>=-.01&&e<.4)estimated=clamp(e,0,.4)
+  const s=audioCtx.getOutputTimestamp(),age=wallNow-s.performanceTime*.001;
+  const audible=s.contextTime+age,lag=now-audible;
+  if(s.contextTime>.001&&age>-.45&&age<.17&&lag>=-.009&&lag<=.78){
+   projected=min(now,audible)
   }
  }
- if(!lagReady&&now>.12){mixLag=clamp(estimated,0,.38);lagReady=true}
- else mixLag+=clamp((estimated-mixLag)*.12,-.0015,.0015)
+ const base=projected-wallNow,err=base-(clockBase??base);
+ if(clockBase===null||wallNow-clockSample>.26||abs(err)>.11||!lagReady)clockBase=base;
+ else clockBase+=clamp(err*.21,-.002,.002);
+ clockSample=wallNow;mixLag=clamp(now-(clockBase+wallNow),0,.78);
+ if(now>.115)lagReady=true
 }
 function acNow(){return audioCtx?.currentTime||0}
 function heard(at,raw=false){
- let correction=Number.isFinite(at)?clamp((performance.now()-at)*.001,0,.14):0;
- return acNow()-mixLag-correction-(raw?0:prefs.offset*.001)
+ const now=performance.now()*.001,head=acNow();
+ const fresh=clockBase!==null&&now-clockSample<.26&&audioCtx?.state==='running';
+ const playhead=fresh?min(head,now+clockBase):head-mixLag;
+ // Some touch stacks stamp events in epoch milliseconds.
+ let stamp=Number.isFinite(at)&&at>0?at:now*1000;
+ if(stamp>1e12)stamp-=performance.timeOrigin||Date.now()-performance.now();
+ const age=clamp(now-stamp*.001,0,.18);
+ return playhead-age-(raw?0:prefs.offset*.001)
 }
+// The canvas won't reach the panel until the compositor presents this frame.
+// Only the drawing uses this prediction. Scoring and timeouts stay on audio time.
+function displayAhead(){return clamp(displayPeriod*.92,.006,.024)}
 async function recordBuffer(id){
  if(decoded.has(id))return decoded.get(id);
  if(pending.has(id))return pending.get(id);
@@ -1231,6 +1253,7 @@ function cutSong(){
 // are baked once into small buffers. No oscillators run between actions.
 const FX={
  // base Hz, pitch sweep, resonance seconds, noise mix, noise decay, high click, level
+ mark:[1240,230,.019,.46,.013,.72,.58],lift:[1820,315,.034,.29,.013,.41,.48],
  tap:[590,150,.023,.24,.012,.15,.29],open:[510,370,.047,.14,.021,.3,.3],
  drum:[89,164,.085,.5,.032,.42,.67],high:[221,100,.048,.72,.029,.33,.41],
  wood:[850,90,.032,.19,.015,.53,.4],stick:[1386,350,.016,.43,.017,.34,.31],
@@ -1272,18 +1295,18 @@ function prop(name){
  }
  fxCache.set(name,buf);return buf
 }
-function fx(name,vol=1,rate=1,delay=0,guide=false,pan=0){
+function fx(name,vol=1,rate=1,delay=0,guide=false,pan=0,when=null){
  if(!audioCtx||audioCtx.state!=='running'&&!audioCtx.startRendering||prefs.mute||vol<=0||!(guide?prefs.guide:prefs.fx))return;
  let s=audioCtx.createBufferSource(),a=audioCtx.createGain();s.buffer=prop(name);s.playbackRate.value=rate;a.gain.value=vol;
  s.connect(a);let dest=guide?guideBus:sfxBus;
  if(pan&&audioCtx.createStereoPanner){let q=audioCtx.createStereoPanner();q.pan.value=clamp(pan,-.8,.8);a.connect(q);q.connect(dest)}
  else a.connect(dest);
  if(guide){activeCues.add(s);s.onended=()=>activeCues.delete(s)}
- s.start(acNow()+max(0,delay));return s
+ s.start(when===null?acNow()+max(0,delay):max(0,when));return s
 }
-function cueSound(q,delay){
+function cueSound(q,delay,when=null){
  let {tone,side,amp=1,rate=1}=q;
- fx(tone,amp,rate,delay,true,side===1?-.48:side===2?.48:0)
+ fx(tone,amp,rate,delay,true,side===1?-.4:side===2?.4:0,when)
 }
 function actionSound(level,note,kind,weight=1,delay=0,automated=false){
  const L=LEVELS[level],sd=note.side||0,release=kind==='up';
@@ -1293,7 +1316,7 @@ function actionSound(level,note,kind,weight=1,delay=0,automated=false){
  fx(tone,weight,pitch,delay,automated,sd===1?-.28:sd===2?.28:0);
  if(sd===3)fx('clap',weight*.85,.96,delay+.005,automated);
  if(!release&&note.len)fx('puff',.6,.94,delay,automated);
- if(kind==='perfect'&&!automated)fx('tick',.5,1.4,delay)
+ if(kind==='perfect'&&!automated&&!prefs.metro)fx('tick',.46,1.4,delay)
 }
 // A short, irregular scatter of handclaps. It clears with the next scene.
 function applause(){
@@ -1317,26 +1340,26 @@ function level(title,tag,rule,detail,labels,hat,c,sound,tail='',difficulty=1,ext
  let id=LEVELS.length,m=MUSIC[id];
  LEVELS.push({id,title,tag,rule,detail,labels,split:labels.length>1,hat,c,sound,tail,difficulty,m,chapter:floor((id-1)/5),...extra})
 }
-level('咚咚开场','隔拍接鼓','同伴敲一下，你接下一拍','听到「咚」，下一拍敲中间的红鼓。',['敲鼓'],'phones',YELLOW,'drum');
-level('吐司起飞','抛物接力','吐司落到盘子时点一下','看面包的高度。飞得越高，等得越久。',['接住'],'chef','#ffad66','pat');
+level('咚咚开场','隔拍接鼓','先听「咚」，下一拍接鼓','看中间的红鼓，白圈和黄圈重合时敲。',['敲鼓'],'phones',YELLOW,'drum');
+level('吐司起飞','抛物接力','吐司落到盘子时点一下','看盘子上的黄圈，白圈收拢到黄圈时接住。',['接住'],'chef','#ffad66','pat');
 level('雨点弹奏','左右接雨','雨滴碰到伞尖时点对应侧','蓝雨滴落在左边，红雨滴落在右边。',['左伞','右伞'],'duck',SKY,'drop','',1);
-level('气球打气站','蓄力与松手','按住打气，到星标时松手','看泵上的刻度，把按下和松开都踩在拍上。',['打气'],'bunny',PINK,'thump','whoop',2);
+level('气球打气站','蓄力与松手','按住打气，指针到星星松手','白圈合拢时按住，绿圈合拢时松手。',['打气'],'bunny',PINK,'thump','whoop',2);
 level('蘑菇复读机','听音回奏','先听四拍，再原样敲一遍','先让蘑菇演奏，轮到你再照着亮点回奏。',['回奏'],'mush',LEAF,'wood','',2,{echo:true});
-level('浪尖起跳','长短浪','短浪点跳，长浪按住再松开','浪头碰到冲浪板就起跳，长浪过完再松手。',['起跳'],'sail',MINT,'puff','drop',2);
-level('螃蟹照相馆','停拍陷阱','螃蟹入镜就拍，海胆入镜别拍','等取景框合拢。黑色海胆出现时停一拍。',['拍照'],'straw','#ff9677','snap','',2,{traps:true});
+level('浪尖起跳','长短浪','看板头，浪标进黄圈再跳','「跳」点一下。「按」按住，等「松」进圈再放手。',['起跳'],'sail',MINT,'puff','drop',2);
+level('螃蟹照相馆','停拍陷阱','螃蟹到黄圈拍照，海胆别拍','对准取景框中间，红叉经过时停一拍。',['拍照'],'straw','#ff9677','snap','',2,{traps:true});
 level('海风邮局','交叉分拣','信封落印时，按邮票箭头分拣','左箭头寄左船，右箭头寄右船。别跟着来向走。',['左船','右船'],'mail','#5cdeed','clack','',2);
 level('八爪面馆','拉面与撒料','按住拉面，松开后点按撒料','面团要拉长。看到葱花和鸡蛋，跟着连点。',['拉面'],'chef','#ffaf56','pop','skid',3);
 level('落日合击','双手合拍','看贝壳颜色，金色要一起拍','左蓝右红。金色合拍可按空格或中间的合字。',['左拍','右拍'],'sail','#ff9376','clap','',3,{duo:true});
-level('末班地铁','左右长按','按住亮灯侧开门，乘客下完松手','蓝灯是左门，红灯是右门。各站停靠时间不同。',['左门','右门'],'mail','#a798fb','bell','clack',3);
+level('末班地铁','左右长按','白圈合拢按住，绿圈合拢松手','看车门上的标记，蓝色按左，红色按右。',['左门','右门'],'mail','#a798fb','bell','clack',3);
 level('街角反拍','半拍投篮','篮球弹回手里时点按投篮','橙球落在正拍，紫球会迟半拍落到手里。',['投篮'],'ball',GOLD,'thump','',3);
 level('镜面舞厅','反向回奏','看四拍示范，再左右反着跳','节奏不变，蓝换红、红换蓝。轮到你再按。',['左跳','右跳'],'bunny','#ff89dd','high','',3,{echo:true});
-level('搓碟高手','滑动换向','跟箭头搓碟，长箭头按住再松','触屏可按箭头滑动或点左右键，长箭头在终点松手。',['左搓','右搓'],'phones','#7f83ff','vinyl','zap',4,{scratch:true});
+level('搓碟高手','滑动换向','跟箭头搓碟，长箭头按住再松','箭头到唱片中心时滑动或点按，绿圈合拢时松手。',['左搓','右搓'],'phones','#7f83ff','vinyl','zap',4,{scratch:true});
 level('午夜快车','转向与刹车','左右过弯，黄灯合按刹车','黄灯按住合拍键，过线松手。红叉路牌别碰。',['左转','右转'],'pilot','#6fbcff','skid','thump',4,{duo:true,traps:true});
 level('黑洞捉星','消失的拍点','星星入洞后，数着拍子接住它','从发射到接住一共两拍。黑洞会挡住一段路。',['捕星'],'wizard','#ae8dff','glass','',3,{vanish:true});
 level('磁力工厂','连打组装','跟着铆钉敲，金色双钉一起敲','零件成组到达，有的只隔半拍。蓝左红右。',['左锤','右锤'],'light','#9ae7bb','clack','',4,{duo:true});
-level('行星弹弓','轨道蓄力','按住绕行，松手弹射，再点中星星','跟着轨道上的长弧蓄力，单独的星星要点按。',['弹射'],'pilot','#ff91cc','gong','zap',4);
+level('行星弹弓','轨道蓄力','按住绕行，松手弹射，再点中星星','绿星进上圈按住，绕一圈松手。黄星进右圈点按。',['弹射'],'pilot','#ff91cc','gong','zap',4);
 level('闪电指挥','重拍与休止','照电光指挥，乌云处停拍','蓝左红右，双闪合拍。两道闪电可能只隔半拍。',['左闪','右闪'],'wizard',YELLOW,'zap','',5,{duo:true,traps:true});
-level('全员返场','十幕串烧','每四小节换场，跟随新动作','每幕开始会亮出新规则。记得切换点按、长按和左右键。',['左拍','右拍'],'crown',RED,'drum','bell',5,{duo:true,remix:true});
+level('全员返场','十幕串烧','每四小节换场，跟随新动作','看舞台上的黄圈。白圈合拢时按，绿圈合拢时松。',['左拍','右拍'],'crown',RED,'drum','bell',5,{duo:true,remix:true});
 
 const REMIX=[1,3,4,7,8,10,11,14,17,20];
 const stageNumber=(id,b)=>id===20?REMIX[clamp(floor((b+1e-7)/16),0,REMIX.length-1)]:id;
@@ -1377,16 +1400,16 @@ function makeChart(id){
    }break
   }
   case 2:{
-   let a=choose([[[2,2],[6,2]],[[1,2],[4,2],[7,2]],[[3,3],[6,2]],[[1,2],[3,2],[6,3]],[[2,2],[4,2],[7,3]],[[2,2],[5,2],[7,2]],[[3,3],[5,2],[7,2]],[[2,2],[5,3],[7,2]],[[2,2],[4,2],[6,2]],[[1,2],[4,3],[7,2]]]);
-   for(let [p,v] of a){at(p,0,0,v===3?'high':'low',v);emit(p-v,'pop',0,.77,v===3?1.28:.84)}
+   let a=choose([[[2,2],[6,2]],[[1,2],[4,2],[7,2]],[[3,3],[6,2]],[[1,2],[3,2],[6,3]],[[2,2],[4,2],[7,3]],[[2,2],[5,2],[7,2]],[[3,3],[5,2],[7,2]],[[2,2],[4,2],[7,2]],[[1,2],[3,2],[5,2]],[[1,2],[4,3],[7,2]]]);
+   for(let [p,v] of a){at(p,0,0,v===3?'high':'low',v);emit(p-v,'pop',0,.41,v===3?1.28:.84)}
    break
   }
   case 3:
-   slots(start,choose(['....L... R...L...','R...L.R. ..L.R...','L...L... R.R...L.','..R.L... L.R.L...','L.R.R... L...R.L.','R.R.L... ..L.L.R.','L.R.L.R. ..L.R...','..R.L.R. R...L.L.','R..L..R. L...R.R.','L.R.L.R. L.R...L.']),1.73);
+   slots(start,choose(['....L... R...L...','R...L... R...L.R.','L...L... R...R.L.','..R.L... L.R.L...','L.R.R... L...R.L.','R.R.L..R ........','L...L... R...R.L.','..R.L... R...L.L.','R..L..R. L...R.R.','L.R.L... R.L...L.']),1.73);
    break;
   case 4:{
    let lengths=choose([[[1,2],[5,2]],[[1,3],[6,1]],[[1,1],[4,3]],[[1,2],[4,2]],[[1,2],[5,1]],[[1,1],[3,1],[5,2]],[[1,3],[5,2]],[[1,2],[4,1],[6,1]],[[1,1],[3,2],[6,1]],[[1,2],[4,3]]]);
-   for(let [p,v] of lengths){at(p,0,v,'inflate',1);emit(p-1,'wood',0,.8,.75)}
+   for(let [p,v] of lengths){at(p,0,v,'inflate',1);emit(p-1,'puff',0,.29,.75)}
    break
   }
   case 5:case 13:{
@@ -1401,23 +1424,25 @@ function makeChart(id){
    break
   }
   case 6:{
-   let a=choose([[[2],[4],[6]],[[1],[3,2],[7]],[[2,2],[6]],[[1],[2],[4,3]],[[1],[3],[5,2]],[[1,1],[4],[5],[7]],[[1,3],[6,1]],[[1],[2],[3],[5,2]],[[1],[3,1],[6],[7]],[[1,2],[4],[5],[7]],[[1],[2],[4,2],[7]],[[1],[3],[4],[5,2]]]);
-   for(let [p,v] of a){at(p,0,v||0,v?'tube':'wave',1.96);emit(p-1,v?'fizz':'drop',0,.57,v?.84:1.12)}
+   let a=choose([[[1],[3],[5,2]],[[1],[3,2],[7]],[[1,2],[5],[7]],[[1],[2],[3],[5,2]],[[1],[3],[5],[7]],[[1,2],[5],[6],[7]],[[1,2],[5,2]],[[1],[3],[4],[5,2]],[[1,4],[7]],[[1],[3,2],[6],[7]],[[1],[2],[3],[5,2]],[[1,2],[5],[7]]]);
+   // The track's backbeat is a clear snare on beats two and four.
+   for(let [p,v] of a)at(p,0,v||0,v?'tube':'wave',2.35);
    break
   }
   case 7:{
-   let s=choose(['....t... t...x...','t...x... t...t...','..t...t. ..x...t.','t...x.t. ..t.x...','t.t.x.t. ..t...x.','..t.x... t.t...t.','x...t... x.t.t...','..x.t.t. ..t.x.t.','t.t...x. t...x.t.','t...x.t. x...t.t.','..t.t.x. ..t.t.x.','t.x.t... t.x...t.']);
+   let s=choose(['....t... t...x...','t...x... t...t...','..t...t. ..x...t.','t...x.t. ..t.x...','t.t.x.t. ..t...x.','..t.x... t.t...t.','x...t... x.t.t...','..x.t.t. ..t.x.t.','t.t...x. t...x.t.','t...x.t. x...t.t.','..t.t.x. t.t...x.','t.x.t... t.x...t.']);
    if(id===20&&j===0)s='....t.x. ..t...t.';
    slots(start,s,1.22);
    break
   }
   case 8:{
-   let s=choose(['....L... R...R...','L...R.L. ..R...L.','R.L...R. R...L.L.','..L.R.R. ..R.L...','R...L.L. R.R...L.','..L...R. L.R.L...','R.L.R... L.R.R...','..R.R.L. L...R.L.','L...R.L. R.L...R.','..L.R... R.L.L.R.','L.R.R.L. ..L.R.L.','R.L...L. R.R...L.']);
+   let s=choose(['....L... R...R...','L...R.L. ..R...L.','R.L...R. R...L.L.','..L.R.R. ..R.L...','R...L.L. R.R...L.','..L...R. L.R.L...','R.L.R... L.R.R...','..R.R.L. L...R.L.','L...R.L. R.L...R.','..L.R.L. R...L...','L.R.R.L. ..L.R.L.','R.L...L. R.R.L...']);
    slots(start,s,1.6);break
   }
   case 9:{
-   let a=choose([[[1,2],[5],[6]],[[1,3],[6],[7]],[[1,2],[4],[4.5],[6]],[[1,1],[3],[4],[5],[6]],[[1,2],[4.5],[5],[7]],[[1,3],[5],[5.5],[7]],[[.5,1.5],[3],[3.5],[5,2]]]);
-   for(let [p,len] of a){at(p,0,len||0,len?'noodle':p%1||p%2?'onion':'egg',len?1:1.12);if(len)emit(p-1,'clack',0,.79,.87)}
+   let a=choose([[[2,2],[5],[6]],[[1,3],[5],[7]],[[1,2],[4],[5],[7]],[[0,1],[3],[4],[5],[7]],[[0,2],[3],[4],[5]],[[0,3],[4],[4.5],[5]],[[0,1],[3],[3.5],[4,1],[7]]]);
+   if(j===12)a=[[0,3],[4],[5],[6.5],[7]];
+   for(let [p,len] of a){at(p,0,len||0,len?'noodle':p%1||p%2?'onion':'egg',len?1:1.12);}
    break
   }
   case 10:
@@ -1425,32 +1450,49 @@ function makeChart(id){
    break;
   case 11:{
    let a=choose([[[1,1,2],[5,2,2]],[[1,2,1],[4,1,3]],[[1,1,1],[3,2,2],[6,1,1]],[[1,2,3],[5,1,1]],[[1,2,2],[4,2,1],[6,1,1]],[[1,1,1],[3,1,1],[5,2,2]]]);
-   for(let [p,s,v] of a){at(p,s,v,'door',1);emit(p-1,'bell',s,.72,s===1?.73:1.13)}break
+   for(let [p,s,v] of a){at(p,s,v,'door',1);emit(p-1,'bell',s,.39,s===1?.73:1.13)}break
   }
   case 12:{
-   let a=choose([[2,4,6],[.5,2.5,4,6],[.5,2,3.5,5.5,7],[1,2.5,4,5.5,7],[1.5,3.5,4.5,6],[.5,2,3,4.5,6.5],[.5,2.5,4.5,6.5],[0,1.5,3,4.5,6],[.5,1.5,3,4.5,6],[0,1.5,3,4.5,6.5],[.5,2,3.5,5,6.5],[.5,2,3,4.5,5.5,7]]);
-   for(let p of a){let d=p%1?1.5:1;at(p,0,0,d===1?'orange':'purple',d);emit(p-d,'thump',0,.64,d===1?1.14:.83)}
+   let a=choose([[2,4,6],[.5,2.5,4,6],[.5,2,3.5,6.5,7],[1,2.5,4,5.5,7],[1.5,3.5,4.5,6],[.5,2,3,4.5,6.5],[.5,2.5,4.5,6.5],[0,1.5,3,4.5,6],[.5,1.5,3,4.5,6],[0,1.5,3,4.5,6.5],[.5,2,3.5,5,6.5],[.5,2,3,4.5,5.5,7]]);
+   for(let p of a){let d=p%1?1.5:1;at(p,0,0,d===1?'orange':'purple',d);emit(p-d,'pat',0,.37,d===1?1.14:.83)}
    break
   }
   case 14:{
-   let a=choose([[[2,1],[3,2],[5,1,2]],[[1,2,1],[3,1],[3.5,2],[5,2],[7,1]],[[1,1],[1.5,2],[3,1,1.5],[6,2],[7,1]],[[1,2],[2,1],[3,2],[4,1],[5,2,2]],[[1,2,1],[3,1,1],[5,2],[5.5,1],[7,2]],[[1,1],[2.5,2],[3,1],[4,2,2],[7,1]]]);
+   let a=choose([
+    [[1,1],[3,2],[5,1,2]],[[0,2,1],[3,1],[4,2],[5,2],[7,1]],
+    [[0,1],[1,2],[3,1,1],[5,2],[7,1]],[[0,2],[1,1],[1.5,2],[3,1],[4,2,1],[7,1]],
+    [[0,2,1],[3,1,1],[5,2],[5.5,1],[7,2]],[[0,1],[1,2],[1.5,1],[3,2],[4,2,1],[7,1]],
+    [[0,1],[1,2],[3,2],[4,1],[5,2,2]],[[0,2,1],[3,1],[4,2],[5,1],[6,2],[7,1]],
+    // A sparse breakdown. Leave the missing second kick empty.
+    [[0,1,1],[4,2,1]],[[0,2],[1,1],[4,2,1]],
+    [[0,1],[1,2,2],[4,2],[5,1,2]],[[0,2,1],[3,1],[4,2],[5,1,2]]
+   ]);
    for(let [p,s,v] of a)at(p,s,v||0,'scratch',1.36);break
   }
   case 15:{
-   let a=choose([[[2,1],[4,2],[6,3,1]],[[1,2],[2,1],[3,0],[5,3,2]],[[1,1],[2,0],[3,2],[4,2],[6,3,1]],[[1,3,2],[4,2],[5,0],[6,1],[7,2]],[[1,0],[2,2],[3.5,1],[4,2],[5,3,2]],[[1,1],[2,1],[3,0],[4,2],[5,3,1],[7,1]],[[1,2],[2.5,1],[3,2],[4,0],[5,3,2]]]);
+   let a=choose([
+    [[1,1],[3,2],[4,3,1]],[[0,2],[1,1],[2,0],[3,3,2],[7,2]],
+    [[0,1],[1,2],[2,0],[3,2],[4,3,1],[7,1]],[[0,3,1],[2,0],[3,2],[6,1]],
+    [[0,2],[1,0],[2,2],[3.5,1],[4,2],[6,3,1]],[[1,1],[2,1],[3,0],[4,2],[5,3,1],[7,1]],
+    [[1,2],[2.5,1],[3,2],[4,0],[5,3,2]],[[1,1],[2,2],[4,3,2]],
+    [[1,2],[2,1],[3,0],[5,3,2]],[[1,1],[2,0],[3,2],[4,2],[6,3,1]],
+    [[0,3,2],[4,2],[5,0],[6,1],[7,2]],[[1,0],[2,2],[3.5,1],[4,2],[5,3,2]],
+    [[1,1],[2,1],[3,0],[4,2],[5,3,1],[7,1]],[[1,2],[2.5,1],[3,2],[4,0],[5,3,2]]
+   ]);
    for(let [p,s,v] of a)at(p,s,v||0,!s?'rest':v?'brake':'turn',1.57);
    break
   }
   case 16:{
-   let a=choose([[2,5],[0,3,6],[1,3,5,7],[1,4,6],[.5,3,5.5],[0,2,5,7],[1.5,4,6],[.5,2.5,4.5,7]]);
-   for(let p of a){at(p,0,0,'dark',2);emit(p-2,'bell',0,.84,.8);emit(p-1,'tick',0,.8)}
+   let a=choose([[2,5],[0,3,6],[1,3,5,7],[1,3,5],[0,3,5],[0,2,5,7],[1,4,6],[1,3,5.5,7.5]]);
+   for(let p of a){at(p,0,0,'dark',2);emit(p-2,'bell',0,.59,.8);emit(p-1,'tick',0,.58)}
    break
   }
   case 17:
-   slots(start,choose(['....LLR. ..RRB...','LLR...B. RRL...B.','..LRL.R. ..RLR.B.','R.L.B... LLR.RRB.','LL..RR.. L.R.B...','RRL...L. LLR...B.','..LRB... ..RLB...','L.R.LRB. R.L.RLB.']),1.52);break;
+   if(id===20&&j===0){slots(start,'....L.R. L...RRB.',1.52);break}
+   slots(start,choose(['....LLR. ....RRB.','LLR...B. RRL...B.','LRL...R. RLR...B.','R.L.B... LLR.RRB.','LL..RR.. L.R.B...','RRL...L. LLR...B.','LR..B... RL..B...','L.R.LRB. R.L.RLB.']),1.52);break;
   case 18:{
-   let a=choose([[[1,2],[4],[6]],[[0,3],[4.5],[5.5],[7]],[[0,1.5],[2.5],[4,2],[7]],[[0,2.5],[3.5],[4.5],[6.5]],[[0,2],[3],[4,1.5],[6.5]],[[0,1.5],[2.5],[3.5],[5,2]]]);
-   for(let [p,v] of a){at(p,0,v||0,v?'orbit':'star',1.56);if(v)emit(p-1,'buzz',0,.67,1.5)}
+   let a=choose([[[1,2],[4],[6]],[[0,3],[4],[5],[7]],[[0,1],[3],[4,2],[7]],[[0,2],[3],[4],[6]],[[0,2],[3],[4,1],[7]],[[0,1],[2],[3],[5,2]]]);
+   for(let [p,v] of a){at(p,0,v||0,v?'orbit':'star',1.56);}
    break
   }
   case 20:
@@ -1459,6 +1501,8 @@ function makeChart(id){
    else {slots(start,'LRL.RLR. B.B.....',1.32);at(6,3,1,'roll',1.32);emit(5.5,'puff',3,.66,1.14)}
    break;
   case 19:
+   if(j===9){slots(start,'..R...L. RLB.R.L.',1.54);break}
+   if(j===14){slots(start,'R.L.R.L. B.R.x.B.',1.54);break}
    slots(start,choose(['....L.R. B...x.B.','L.R.LR.. R.L...B.','..L.R.x. R.L.B...','LRL...B. RLR...x.','B...LRL. ..R.x.B.','L.R.x.R. L.R.L.B.','R.L.RL.. B...x.B.','R.L.B... L.R.B.B.']),1.54);break;
   }
  }
@@ -1470,18 +1514,11 @@ function makeChart(id){
  for(let n of notes){
   n.i=order++;n.alt=order%2;n.pre=n.at-n.lead;
   if(n.stage===8)n.from=([0,3,5,6].includes(n.i%8)?3-n.side:n.side);
-  if(n.stage===1||n.stage===2||n.stage===4||n.stage===6||n.stage===9||n.stage===11||n.stage===12||n.stage===16||n.stage===18||n.tag==='echo')continue;
-  let st=n.stage;
-  if(st===7)cue(n.at-.75,'clack',0,.67,1.3);
-  else if(st===8)cue(n.at-1,'wood',n.side,.72,n.side===1?.85:1.34);
-  else if(st===3)cue(n.at-1,'drop',n.side,.58,n.side===1?.76:1.22);
-  else if(st===10||st===14||st===15||st===17||st===19||st===20){
-   let d=st===17||st===19||st===20?.5:1;
-   cue(n.at-d,n.side===3?'high':'stick',n.side,n.side===3?.74:.55,n.side===1?.67:n.side===2?1.33:1)
-  }
  }
- for(let n of rests){n.pre=n.at-n.lead;cue(n.at-.75,'buzz',0,.89,1.25)}
- if(id===20)for(let i=16;i<N;i+=16)cue(i-.5,'whoop',0,.61,1.45);
+ for(let n of rests){n.pre=n.at-n.lead;cue(n.at,'buzz',0,.46,.85)}
+ // The beat of each playable head or release is the guide. Reserve off-target
+ // sounds for real animation events (a throw or launch), never a false strike.
+ if(id===20)for(let i=16;i<N;i+=16)cue(i-.5,'whoop',0,.33,1.45);
  const full=notes.reduce((a,n)=>a+1+(n.len>0),0);
  return {id,L,N,length,notes,calls,cues:cues.sort((a,b)=>a.at-b.at),rests,full}
 }
@@ -1523,7 +1560,12 @@ function addScore(r,z){
 function showHit(r,z){
  if(z.q>0){
   if(r.S.chain>0&&r.S.chain%10===0){r.lastBonus=z.b;fx('bell',.55,1.2)}
-  actionSound(z.n.stage,z.n,z.part==='r'?'up':z.q===3?'perfect':'hit',z.q===3?1:.87);
+  // For an early hit put the prop on the pending pulse. With a long output
+  // queue, keep a late confirmation soft so it cannot become a second pulse.
+  const remaining=r.clock?r.clock+z.at*r.spb-acNow():0;
+  const marked=prefs.metro&&prefs.guide>10;
+  const gain=(z.q===3?1:.87)*(marked?1-.66*clamp((-remaining-.042)/.085):1);
+  actionSound(z.n.stage,z.n,z.part==='r'?'up':z.q===3?'perfect':'hit',gain,clamp(remaining,0,.095));
  }else{
   let gap=z.b-r.lastFault;r.lastFault=z.b;
   if(gap>.21)fx(z.trap?'buzz':'miss',.78,.95)
@@ -1635,18 +1677,33 @@ function scheduleList(r){
  let count=cb===0?4:2;
  for(let k=0;k<count;k++)a.push({at:cb-count+k,tone:'count',rate:k===count-1?1.4:k?1:.8,amp:.97});
  for(let c of r.chart.cues)if(c.at>=cb-.0001)a.push(c);
- if(prefs.metro)for(let b=cb;b<r.N;b++){
-  a.push({at:b,tone:'tick',rate:b%4===0?1.12:.8,amp:b%4===0?.72:.52});
-  if(b%2===0)a.push({at:b,tone:'thump',rate:.94,amp:b%4===0?.31:.22})
+ // One consistent, short attack exactly on each action. The release has a
+ // distinct sound. Empty beats stay soft. A rest never sounds like a hit.
+ if(prefs.metro){
+  const occupied=new Set(a.map(q=>q.at));
+  for(let n of r.notes){
+   if(n.at<cb)continue;
+   for(let release=0;release<=(n.len?1:0);release++){
+    const at=release?n.end:n.at;
+    const pitch=release?1.06:n.len?.78:n.side===2?1.13:n.side===1?.89:1;
+    const amp=release?.85:n.side===3?.96:n.len?.87:.81;
+    a.push({at,side:n.side,tone:release?'lift':'mark',rate:pitch,amp,part:release?'r':'h'});
+    occupied.add(at)
+   }
+  }
+  for(let b=cb;b<r.N;b++){
+   if(occupied.has(b))continue;
+   a.push({at:b,tone:'tick',rate:b%4===0?.96:.73,amp:b%4===0?.55:.32})
+  }
  }
  r.sounds=a.sort((a,b)=>a.at-b.at);r.pos=0
 }
 function scheduleBeats(r){
  const now=acNow();
  while(r.pos<r.sounds.length){
-  const q=r.sounds[r.pos],d=r.clock+q.at*r.spb-now;if(d>.22)break;
+  const q=r.sounds[r.pos],when=r.clock+q.at*r.spb,d=when-now;if(d>.34)break;
   r.pos++;
-  if(d>-.033)cueSound(q,max(d,0))
+  if(d>-.023)cueSound(q,max(d,0),when)
  }
 }
 function rewindToBar(r){
@@ -1668,10 +1725,12 @@ function playNow(buffer){
  r.judge=windowFor(r.practice);r.usedAssist||=prefs.assist;
  let lead=r.begin?2:4;
  r.b=r.begin-lead;
- let time=acNow()+.09;
+ scheduleList(r);
+ for(const name of new Set(r.sounds.map(q=>q.tone)))prop(name);
+ let time=acNow()+.10;
  r.clock=time-r.b*r.spb;
  live=musicVoice(r.id,buffer,r.clock+r.begin*r.spb,r.begin*r.chart.length,r.rate,1,false,.003);
- scheduleList(r);transition('play');scheduleBeats(r);
+ transition('play');scheduleBeats(r);
  announce(r.L.title+'。'+r.L.rule)
 }
 async function beginSong(id=selected,practice=false,resuming=false){
@@ -1712,8 +1771,9 @@ function finishGame(){
 function advanceGame(){
  let r=run;
  if(audioCtx?.state!=='running'){if(t-modeSince>.55)pauseGame();return}
- r.b=max(r.b,beatAt(r));scheduleBeats(r);expire(r,r.b);
- if(r.b>=r.N+.67)finishGame()
+ const audible=beatAt(r);
+ r.b=max(r.b,audible+displayAhead()/r.spb);scheduleBeats(r);expire(r,audible);
+ if(audible>=r.N+.67)finishGame()
 }
 function newDemo(id){
  const c=BOOK[id];
@@ -1723,7 +1783,7 @@ let demo=null;
 function updateDemo(){
  if(!demo)return;
  let r=demo;
- r.b=mod(preview?.id===r.id?max(0,(heard()-preview.when)/r.spb):(t-modeSince)/r.spb,r.N);
+ r.b=mod(preview?.id===r.id?max(0,(heard()+displayAhead()-preview.when)/r.spb):(t-modeSince)/r.spb,r.N);
  const n=r.notes.find(n=>n.len&&n.at<=r.b&&n.end>r.b);
  r.holding=n?{n}:null;
  if(preview?.id!==r.id||!audioCtx||prefs.mute||document.hidden)return;
@@ -1742,7 +1802,7 @@ function updateDemo(){
   if(d>.15)break;
   if(d>-.047){
    if(q.n)actionSound(q.n.stage,q.n,q.release?'up':'hit',.72,d,true);
-   else cueSound({...q,amp:q.amp*.72},d)
+   else cueSound({...q,amp:q.amp*.72},d,r.start+q.at*r.spb)
   }
   if(++r.ix===r.queue.length){r.ix=0;r.start+=r.N*r.spb}
  }
@@ -1844,12 +1904,6 @@ function crossMark(x,y,s=1){
  disc(0,0,32,INK,WHITE,4);
  for(let i of [-1,1])seg(-14,14*i,14,-14*i,RED,10);pop()
 }
-function promptRing(x,y,r,d,c=WHITE){
- if(d<-.18||d>1.08||!isFinite(d))return;
- const u=clamp(d);
- alpha(.85-clamp(d-.85)*3);disc(x,y,r*(1+.57*u),null,INK,10);disc(x,y,r*(1+.57*u),null,c,5);
- pop()
-}
 function starBurst(x,y,r,age,c=YELLOW,kind=0,n=10){
  if(age<0||age>.82)return;
  let u=clamp(age/.82),v=ease(u),decay=1-u*u;
@@ -1898,13 +1952,14 @@ function stageState(r,b){
   if(status(n)<0||status(n,'r')<0)miss=n;
   if(status(n))latest=n
  }
- let next=ns.find(n=>n.at>b-.58&&!status(n)&&n.at>=r.begin),soon=ns.find(n=>n.at>=b-.025),p=active||next||soon;
+ let next=ns.find(n=>n.at>=b-.068/r.spb&&!status(n)&&n.at>=r.begin),soon=ns.find(n=>n.at>=b-.025&&n.at>=r.begin),p=active||next||soon;
  let lastBad=demo?100:b-r.lastFault,elapsed=age(prev),pp=age(tail,'r'),time=(b-start);
  let u=pulse(b,4),sqz=pulse(b,6),combo=r.S?.chain||0;
  let state=lastBad<.56?'ouch':lastBad<1.2?'worry':elapsed<.34||pp<.33?'happy':active?'focus':'';
  const all=ns.concat(rests).sort((a,b)=>a.at-b.at);
  let dist=p?(active?p.end:p.at)-b:50;
- return {st,L,r,b,ns,all,rests,cues,active,next,soon,prev,tail,p,latest,state,demo,elapsed,pp,miss,lastBad,time,combo,u,sqz,dist,hit,status,age,start,end,local:mod(time,8)}
+ const pose={st,L,r,b,ns,all,rests,cues,active,next,soon,prev,tail,p,latest,state,demo,elapsed,pp,miss,lastBad,time,combo,u,sqz,dist,hit,status,age,start,end,local:mod(time,8)};
+ pose.mark=stageMark(pose);return pose
 }
 function renderStage(r,x,y,w,h,kind='full',override){
  const full=kind==='full';
@@ -1920,8 +1975,150 @@ function renderStage(r,x,y,w,h,kind='full',override){
  memo('bg'+id+'_'+X+'_'+Y,-X,-Y,X*2,Y*2,min(1.7,max(.62,D*sc),sqrt(3500000/(4*X*Y))),()=>backdrops[id](params));
  let jolt=prefs.reduced?0:kick(p.lastBad,.38)*5*sin(77*p.b);
  place(jolt,0);
- stages[id](p,params);pop();pop();pop();
+ stages[id](p,params);drawTargets(p);pop();pop();pop();
  return p
+}
+
+
+// targets
+// A single time reference for the physical target, the lane, and the pad.
+// Keep a mark through contact, even after a slightly early input. Never wait
+// for a delayed miss to expire before showing the next half-beat.
+function stageMark(p){
+ const {r,b,active,status}=p;
+ const linger=.071/r.spb;
+ for(const n of p.all){
+  if(n.at<r.begin-.00001||n.end<b-linger)continue;
+  const stop=n.tag==='rest',up=!!n.len&&n.at<b-linger;
+  if(up&&active!==n&&!(status(n)>0&&status(n,'r')>0&&n.end>=b-linger))continue;
+  const at=up?n.end:n.at,d=at-b,seconds=d*r.spb;
+  const side=n.side,hold=!!n.len&&!up;
+  const span=clamp(.63/r.spb,1.04,1.42);
+  const focus=d<=span||up;
+  const contact=seconds<=.032&&seconds>=-.071;
+  const v=clamp(d/span);
+  return {n,at,side,d,seconds,up,stop,hold,focus,contact,v,span,
+   fill:up?clamp((b-n.at)/n.len):0,
+   col:stop?RED:up?MINT:side?laneColor(side):YELLOW}
+ }
+ return null
+}
+// Keep the gold rim stationary. The white (or green release) arcs travel at
+// constant speed in beat space and intersect that rim exactly at d == 0.
+function landing(p,x,y,r,aspect=1){
+ const q=p.mark;
+ if(!q||!q.focus)return;
+ const {v,up,stop,contact,d}=q;
+ let inner=stop?RED:YELLOW,outer=up?MINT:WHITE;
+ let bloom=prefs.reduced?0:contact?1-clamp(-q.seconds/.085):0;
+ let width=clamp(r*.13,5.4,aspect<.56?12:8),distance=clamp(r*1.11,48,aspect<.56?116:87);
+ const scan=r+distance*v;
+ place(x,y,1,0,aspect);
+ if(!stop){
+  disc(0,0,r,null,INK,width+6);
+  disc(0,0,r,null,inner,width);
+  if(up){
+   arc(0,0,r-9,-HALF,-HALF+TAU*q.fill,INK,10);
+   arc(0,0,r-9,-HALF,-HALF+TAU*q.fill,MINT,5)
+  }
+ }else{
+  disc(0,0,r,null,INK,width+6);disc(0,0,r,null,RED,width)
+ }
+ if(d>0&&(!up||d<=q.span)){
+  alpha(lerp(1,.28,clamp((v-.78)/.22)));
+  for(let j=0;j<4;j++){
+   let a=HALF*j-PI*.22,e=HALF*j+PI*.22;
+   arc(0,0,scan,a,e,INK,width+6);
+   arc(0,0,scan,a,e,stop?RIGHT:outer,width)
+  }
+  pop()
+ }
+ if(contact){
+  const hitCol=stop?RIGHT:up?MINT:WHITE;
+  disc(0,0,r+3,null,INK,width+10);
+  disc(0,0,r+3,null,hitCol,width+4);
+  if(!prefs.reduced&&!stop)for(let j=0;j<6;j++){
+   const a=j*PI/3+.52,S=r+16,E=S+6+16*bloom;
+   seg(cos(a)*S,sin(a)*S,cos(a)*E,sin(a)*E,INK,9);
+   seg(cos(a)*S,sin(a)*S,cos(a)*E,sin(a)*E,up?MINT:YELLOW,5)
+  }
+ }
+ // The two horizontal pointers stay put. Incoming arcs pass behind them.
+ for(const dir of [-1,1]){
+  const edge=dir*(r+5);
+  poly([edge,0,edge+dir*18,-12,edge+dir*18,12],stop?RIGHT:up?MINT:inner,INK,4)
+ }
+ pop()
+}
+function drawTargets(p){
+ const q=p.mark;
+ if(!q||!q.focus||p.b<p.r.begin-.78)return;
+ const {n,side,up}=q;
+ const over=(x,y,r,s=1)=>landing(p,x,y,r,s);
+ const pair=(x,y,r,s=1)=>{
+  if(side!==2)over(-x,y,r,s);
+  if(side!==1)over(x,y,r,s)
+ };
+ switch(p.st){
+  case 1:over(0,40,107,.39);break;
+  case 2:over(-283,103,110,.38);break;
+  case 3:pair(289,-76,41);break;
+  case 4:if(up)over(471,33,33);else over(-221,22,85,.57);break;
+  case 5:over((n.slot-3.5)*69.7,-133,29);break;
+  case 6:surfTarget(p);break;
+  case 7:over(199,19,89);break;
+  case 8:over(0,91,83,.72);break;
+  case 9:if(up)over(0,-165,54,.65);else over(0,n.len?-12:34,59);break;
+  case 10:pair(372,2,55);break;
+  case 11:pair(395,-58,55);break;
+  case 12:over(-178,54,55);break;
+  case 13:over((n.slot-3.5)*53,181,25);break;
+  case 14:pair(246,103,58);break;
+  case 15:over(signedLane(n)*336,108,70);break;
+  case 16:over(343,29,56);break;
+  case 17:pair(301,54,54,.86);break;
+  case 18:if(n.len)over(-29,-160,45);else over(334,-37,48);break;
+  case 19:pair(364,110,50);break;
+  case 20:pair(119,56,45);break
+ }
+}
+function cueInstruction(p){
+ const q=p.mark;
+ if(!q||!q.focus)return '';
+ if(q.stop)return '红叉  ·  停一拍';
+ let L=p.L,s=q.side,d=q.d;
+ const who=s===1?'左':s===2?'右':s===3?'合':'';
+ if(q.contact){
+  if(q.up)return '松手！';
+  if(q.hold)return who+'按住！';
+  if(s===3)return '合拍！';
+  if(p.st===9)return '撒料！';
+  if(p.st===18)return '点星星！';
+  if(p.st===1)return '敲！';
+  return L.labels[s===2?1:0]+'！'
+ }
+ if(q.up)return d>1.04?'按住  ·  还剩 '+ceil(d-.01)+' 拍':'绿圈合拢时松手';
+ if(q.hold){
+  if(p.st===15)return '准备合按刹车';
+  if(p.st===6)return '长浪  ·  准备按住 '+q.n.len+' 拍';
+  return (s===3?'合拍':s===1?'左边':s===2?'右边':'')+'按住 '+q.n.len+' 拍'
+ }
+ if(p.st===1)return d>.75?'听同伴敲':'下一拍接鼓';
+ if(p.st===2)return '白圈收拢时接住';
+ if(p.st===6)return '浪标进黄圈就跳';
+ if(p.st===7)return '对准黄圈拍照';
+ if(p.st===12)return q.n.tag==='purple'?'紫球  ·  慢半拍':'橙球  ·  跟正拍';
+ if(p.st===16)return d>1?'数两拍':'等白圈合拢';
+ if(p.st===9)return '点按撒料';
+ if(p.st===18)return '点右边的黄星';
+ if(s===3)return '双手合拍';
+ if(s){
+  if(p.st===3)return s===1?'左伞接雨':'右伞接雨';
+  if(p.st===8)return s===1?'寄左船':'寄右船';
+  if(p.st===13)return s===1?'向左跳':'向右跳';
+  return '准备'+L.labels[s-1]
+ }
+ return ''
 }
 
 
@@ -1961,15 +2158,10 @@ stage(1,p=>{
  if(elapsed<.68)arms[side]=.28+.72*kick(elapsed,.68);
  if(p.lastBad<.46)arms=[.54,.54];
  drummer(0,-20,.86,b,'phones',RED,state,{hit,arms,side,look:(p.p?.from===1?-1:1)*clamp(dist-.36)*.32});
- if(dist<1&&dist>0){
-  let w=clamp(1-dist);
-  oval(0,40,111+68*dist,25+31*dist,null,INK,9);
-  oval(0,40,111+68*dist,25+31*dist,null,WHITE,5);
-  for(let j of [-1,1])glints(157*j,44,20+7*w,INK,j>0?0:PI)
- }
+ if(dist<1&&dist>0)for(let j of [-1,1])glints(164*j,44,20+7*clamp(1-dist),INK,j>0?0:PI);
  if(elapsed<.75)starBurst(0,38,123,elapsed);
  if(b>=0&&b<7.75&&p.r.id===1){
-  let q=mod(b,2),up=q>.53&&q<1.66;
+  let q=mod(b,2),up=q>.25&&q<1.66;
   let off=up?0:(cues.filter(n=>n.at<=b).at(-1)?.side===2?1:-1)*374;
   actionChip(off,up?171:145,up?'你敲':'先听',up?YELLOW:WHITE,26,.03)
  }
@@ -2034,9 +2226,6 @@ stage(2,p=>{
   }
  }
  toastMaker(365,89,b,fling);
- if(p.dist<1.15&&p.dist>0){
-  let d=clamp(p.dist);oval(-282,105,99+94*d,19+25*d,null,INK,8);oval(-282,105,99+94*d,19+25*d,null,YELLOW,5)
- }
  if(elapsed<1)starBurst(-291,54,118,elapsed,GOLD)
 });
 function water(x,y,r,c,s=INK){
@@ -2074,7 +2263,6 @@ stage(3,p=>{
   umbrella(x,-42-17*k,1.15,clr,-i*.08+.02*sin(b*PI));
   // The canopy is in front, the handle runs behind the character.
   pal(x,119-u*7+6*k,.84,'duck',{state:bad?'ouch':now<.46?'happy':'',hands:[[-103,23],[105,30]],look:i*.17,a:i*.055*sin(b*PI)});
-  if(d<1&&d>0)promptRing(x,-76,35,d,YELLOW);
   for(let n of list){
    let v=1-(n.at-b)/n.lead;
    if(v<0||v>1.66||hit(n))continue;
@@ -2141,10 +2329,9 @@ stage(4,p=>{
  if(!tail||pp>.34||active){
   let col=(n?.i||0)%2?YELLOW:RIGHT;
   balloon(180,fy,rad,col,press);
-  if(dt>0&&dt<1)promptRing(-225,ry,63,dt,WHITE)
  }
  dial(406,-8,108,active?f:pp<.5?1:0,MINT,!!active);
- if(n)actionChip(395,138,active?'还剩 '+max(0,ceil(n.end-b))+' 拍':'按住 '+n.len+' 拍',active?YELLOW:WHITE,25);
+ if(n)actionChip(395,138,active?(p.dist<=.085?'松手！':'还剩 '+ceil(n.end-b)+' 拍'):'按住 '+n.len+' 拍',active?MINT:WHITE,25);
  if(p.lastBad<.7)jag(182,-38,86,86,12,WHITE,INK,5)
 });
 function littleMushroom(x,y,s,c,lit,wrong=false){
@@ -2183,7 +2370,7 @@ stage(5,p=>{
  let fly=sin(PI*b);
  dance(-460,51,.89,'mush',b,{look:.57,hop:repeat?6:19,state:!repeat&&u>.32?'happy':''});
  dance(456,52,.89,'phones',b,{look:-.53,state,hop:repeat?15:6});
- actionChip(repeat?432:-434,-135,repeat?'轮到你':'先听我',repeat?YELLOW:WHITE,32,fly*.04);
+ actionChip(repeat||local>=3?432:-434,-135,repeat?'轮到你':local>=3?'准备接':'先听我',repeat?YELLOW:WHITE,32,fly*.04);
  panel(-295,-177,590,87,38,INK,5,5);
  for(let i=0;i<8;i++){
   let x=(i-3.5)*69.7,model=cues.find(n=>n.at===floor(b/8)*8+i*.5);
@@ -2220,29 +2407,95 @@ backdrop(6,bg=>{
  beach(bg,grad(0,-304,0,121,'#48d4fc','#fef6bb'),'#23c7cf',null);
  for(let [x,y] of [[-316,-102],[-260,-157],[-170,-124]])path('M'+(x-21)+' '+y+'q15 -8 23 7q7 -15 20 -13',null,INK,5)
 });
-stage(6,(p,{X,Y})=>{
- let {b,u,ns,active,elapsed}=p,hop=p.prev&&!p.prev.len?jump(elapsed,.99)*152:0;
- let x=-220,base=100,up=active?103:0;
- waveFill(-X,129,2*X,Y+200,108,35,'#4490ef',INK,5,-b*29);
- for(let n of ns){
-  let d=n.at-b;if(d>2.8||d< -n.len-1.6)continue;
-  let wx=x+362*d,ww=362*n.len;
-  if(n.len){
-   box(wx,1,ww,143,22,'#0875e7',INK,4);pill(wx+ww*.5,4,ww+9,31,WHITE,INK,5);
-   for(let i=62;i<ww-28;i+=92)arrowMark(wx+i,72,.69,1,SKY);
-   disc(wx+ww,2,27,YELLOW,INK,5);star(wx+ww,2,18,INK,null);
+// The board tip, start of a crest, ribbon end and judge all share this point.
+const SURF={x:-132,y:42,speed:273};
+function surfPosition(at,b){return SURF.x+(at-b)*SURF.speed}
+function breaker(x,y,width,hold){
+ place(x,y);
+ if(hold){
+  box(-2,14,width+4,113,13,'#1376e6',INK,6);
+  for(let v=10;v<width-30;v+=53){
+   curve([v,51,v+22,70,v+39,55],SKY,8);
+   curve([v+8,91,v+21,105,v+35,92],'#38adff',5)
   }
-  wavePeak(wx,124,n.len?1.04:.8,!!n.len);
-  if(d>0&&d<1.74)actionChip(wx,-56,n.len?'按住':'点跳',n.len?YELLOW:WHITE,23,.03)
+  path('M-9 105L-9 17Q32 17 64 63Q88 101 127 105Z','#1176eb',INK,5);
  }
- let py=base-hop-up-5*u+11*sin(b*PI)+(p.lastBad<.44?69:0);
- shade(x,153,127);board(x,py,1,-.055-.11*cos(elapsed*PI)*clamp(1-elapsed),RED);
- let lean=.095*sin(b*PI);pal(x+9,py-85,.87,'sail',{a:lean-(active?.21:0),state:p.state,look:.54,hands:[[-114,23-hop*.15],[105,-21-hop*.16]],sy:active?.78:1});
- if(active){airDash(x-136,py-35,1.44,WHITE);glints(x-56,py+11,45,YELLOW,-2.9)}
- waveFill(-X,174,2*X,Y+40,149,33,'#3272da',INK,5,-b*64);
+ // The vertical face is directly below the marker. Its foam curls back
+ // towards open water, away from the board, leaving the contact point clear.
+ path('M-114 110Q-37 105 -12 45Q6 -2 70 18C33 26 38 70 91 88Q109 99 151 108Z','#1085ef',INK,5);
+ path('M-104 105Q-42 78 -23 41Q-9 5 22 4Q42 -10 57 11Q99 3 84 35Q74 49 58 40Q39 53 31 37Q18 33 3 57Q-26 95 -104 105Z',WHITE,INK,5);
+ path('M-36 103Q15 86 18 59Q35 93 92 103Z',SKY);
+ for(let j=0;j<3;j++)disc(75+j*12,12-j*16,7-j,WHITE,INK,3);
+ pop()
+}
+function surfToken(x,kind,done=false){
+ const release=kind==='松',long=kind==='按',color=release?MINT:long?YELLOW:WHITE;
+ place(x,SURF.y);
+ disc(2,5,36,INK,INK,4);
+ disc(0,0,36,done?MINT:color,INK,5);
+ if(done)icon('check',0,0,22,INK);
+ else head(kind,0,-2,39,INK,58);
+ pop()
+}
+function surfTarget(p){
+ let {x,y}=SURF,q=p.mark;
+ if(!q)return;
+ landing(p,x,y,46);
+ const on=q.contact;
+ // The incoming character stays readable as it crosses the rim.
+ if(q.d*SURF.speed<145&&q.d>-.16){
+  const done=q.up?p.hit(q.n,'r'):p.hit(q.n);
+  surfToken(surfPosition(q.at,p.b),q.up?'松':q.hold?'按':'跳',done)
+ }
+ let text=q.up?(on?'松！':'先别松'):q.hold?(on?'按住！':'准备按住'):(on?'跳！':'起跳点');
+ const color=q.up?MINT:on?YELLOW:PAPER;
+ const height=on?105:125;
+ place(x,y-height);
+ poly([-13,20,0,39,13,20],color,INK,5);
+ actionChip(0,-1,text,color,28);pop()
+}
+stage(6,(p,{X,Y})=>{
+ const {b,u,ns,active,elapsed}=p,{x:lineX,y:lineY,speed}=SURF;
+ const x=-300;
+ const leap=p.prev&&!p.prev.len?jump(elapsed,.83):0,release=jump(p.pp,.65);
+ const stress=active?1:0,py=90-103*leap-45*release-14*stress+min(1,p.lastBad<.48?jump(p.lastBad,.48):0)*39;
+ const tilt=-.058-.19*leap+.082*stress-.075*release;
+ waveFill(-X,135,2*X,Y+200,100,24,'#4490ef',INK,5,-b*60);
+ // A dashed sight line stays still even when the surfer jumps.
+ const stop=X+75;
+ for(let i=lineX+31;i<stop;i+=34)seg(i,lineY,i+16,lineY,'#23476db5',4);
+ for(let n of ns){
+  let d=n.at-b,tail=n.end-b;
+  if(d>4.1||tail<-.45||surfPosition(n.at,b)>X+155)continue;
+  const wx=surfPosition(n.at,b),ww=n.len*speed,rx=wx+ww;
+  if(ww){
+   const left=max(lineX,wx);
+   if(rx>left)breaker(left,lineY,rx-left,true);
+   if(rx>left){
+    seg(left,lineY,rx,lineY,INK,34);
+    seg(left,lineY,rx,lineY,p.active===n?MINT:YELLOW,24);
+    for(let ix=rx-64;ix>left+34;ix-=58)arrowMark(ix,lineY,.42,1,INK)
+   }
+   if(tail>-.28&&!(p.mark?.n===n&&p.mark.up&&tail*speed<145))surfToken(rx,'松',p.hit(n,'r'));
+  }else if(d>-.25)breaker(wx,lineY,0,false);
+  if(d>-.24&&(!p.hit(n)||d>-.06)&&!(p.mark?.n===n&&!p.mark.up&&d*speed<145))surfToken(wx,n.len?'按':'跳',p.hit(n));
+ }
+ // The nose is at (-132,42) both at rest and when crouching on a long wave.
+ shade(x,147,127);board(x,py,1,tilt,RED);
+ const lean=.061*sin(b*PI)-.18*stress;
+ pal(x+10,py-86+13*stress+2*u,.87,'sail',{a:lean,state:p.state,look:.54,hands:[[-114,23-leap*59],[105,-21-leap*48]],sy:active?.8:1});
+ if(active){airDash(x-123,py-22,1.21,WHITE);glints(x-64,py+11,39,YELLOW,-2.9)}
+ if(!p.mark?.focus){
+  disc(lineX,lineY,46,null,INK,12);disc(lineX,lineY,46,null,YELLOW,6)
+ }
+ if(p.mark?.up&&active&&p.mark.d*speed>X-lineX-50){
+  const xx=min(375,X-150),yy=-24;
+  actionChip(xx,yy,'按住 '+ceil(p.mark.d)+' 拍',MINT,24)
+ }
+ waveFill(-X,168,2*X,Y+40,149,33,'#3272da',INK,5,-b*81);
  for(let j=0;j<13;j++)pill(mod(j*146-b*106,1900)-950,190+21*rnd(j*7),45,6,SKY);
- if(elapsed<.8)starBurst(x,106,110,elapsed,WHITE);
- if(p.pp<.8)starBurst(x,43,133,p.pp,SKY)
+ if(elapsed<.58)starBurst(lineX,84,91,elapsed,WHITE);
+ if(p.pp<.58)starBurst(lineX,56,123,p.pp,SKY)
 });
 function crab(x,y,s,k=0,happy=false){
  place(x,y,s);
@@ -2292,14 +2545,14 @@ stage(7,p=>{
  shade(-339,174,148);pal(-353,-29,1.19,'straw',{look:.66,state,a:sin(b*PI)*.03,hands:false});
  camera(-307,88+kick(elapsed,.43)*13,1.15,kick(elapsed,.32));paw(-429,82,31);paw(-183,82,31);
  const x=199;
- let curr=all.find(n=>n.at-b>=-.51),d=curr?curr.at-b:5;
+ let curr=all.find(n=>n.at-b>=-.19),d=curr?curr.at-b:5;
  if(curr&&d<1.69){
   let a=clamp(d,0,1.45)/1.45,k=curr.tag==='rest';
-  let px=x+483*a*a-(d<-.21?922*(-d-.21):0);
-  let py=31-87*sin(a*PI)+22*sin(b*PI);
+  let px=x+489*a-(d<0?350*(-d):0);
+  let py=19-96*sin(a*PI);
   shade(px,154,116);
   if(k)urchin(px,py-16,1.2,b);else crab(px,py,1.29,p.u,p.elapsed<.4);
-  if(d>.12)actionChip(x,-202,k?'别拍':'拍它',k?RIGHT:WHITE,26)
+  if(d>.12)actionChip(x,-202,k?'别拍':'对准黄圈',k?RIGHT:WHITE,26)
  }
  let pad=clamp(d)*78;
  viewFinder(x,18,355+pad*2,262+pad, curr?.tag==='rest'?RED:YELLOW,10);
@@ -2352,7 +2605,6 @@ stage(8,(p,{X,Y})=>{
   }else if(d<0)y-=d*310;
   envelope(x,y,.82+v*.13,n.side,from*(1-v)*.48-.07)
  }
- if(p.dist>0&&p.dist<1.04)promptRing(0,92,78,p.dist,YELLOW)
 });
 function bowl(x,y,s){
  place(x,y,s);path('M-175 -17L-133 78C-109 165 102 159 138 78L177 -17Z',RED,INK,7);
@@ -2410,7 +2662,7 @@ stage(9,p=>{
   if(n.tag==='egg'){oval(x,py,47,38,WHITE,INK,5,d*2);disc(x,py,22,GOLD,INK,4)}
   else{place(x,py,.94,d*5);for(let i=-1;i<2;i++)pill(i*19,i*12,21,55,LEAF,INK,4);pop()}
  }
- if(active)actionChip(144,-99,'拉 '+max(1,ceil(active.end-b))+' 拍',YELLOW,27);
+ if(active)actionChip(170,-99,p.dist<.13?'松手！':'拉 '+max(1,ceil(active.end-b))+' 拍',p.dist<1?MINT:YELLOW,27);
  else if(p.p)actionChip(136,-125,p.p.len?'拉面':'撒料',p.p.len?YELLOW:MINT,26);
  if(pp<.77||elapsed<.77)starBurst(3,38,99,min(pp,elapsed))
 });
@@ -2515,7 +2767,7 @@ stage(11,p=>{
   if(a<1){cat(x+i*(81+a*212),157-25*jump(a,.5),1.1,sd===1?'#ffcf69':PAPER,sin(b*PI*4));starBurst(x,24,115,a,laneColor(sd))}
  }
  shade(0,198,150);dance(0,71,1.19,'mail',b,{look:signedLane(p.p||{})*.65,state,hands:[[-103,p.p?.side===1?-20:51],[102,p.p?.side===2?-20:50]]});
- if(p.p)actionChip(0,-157,active?'准备松手':p.p.len+' 拍',active?YELLOW:WHITE,27,.025);
+ if(p.p)actionChip(0,-157,active?(p.dist<.09?'松手！':'按住 '+max(1,ceil(p.dist))+' 拍'):p.p.len+' 拍',active?MINT:WHITE,27,.025);
 });
 function basketBall(x,y,s,a=0,purple=false){
  place(x,y,s,a);disc(0,0,53,purple?LILAC:'#ff803c',INK,6);
@@ -2559,15 +2811,14 @@ stage(12,p=>{
    if(w>1.37)continue;
    airDash(px-63,py+16,1,WHITE,-.22)
   }else{
-   px=-630+456*v;
-   py=56-206*sin(PI*v)+54*(1-v);
+   px=-630+452*v;
+   py=54-206*sin(PI*v)+54*(1-v);
    if(purple)py-=67*sin(PI*v);
-   if(v>1){px=-178-99*d;py=67-d*269}
+   if(v>1){px=-178-99*d;py=54-d*269}
   }
   basketBall(px,py,.88,v*3,purple);
   if(purple&&d>.1)actionChip(px,py-71,'半拍',WHITE,22)
  }
- if(dist>0&&dist<1.05)promptRing(-178,51,52,dist,YELLOW);
  if(goalAge>0&&goalAge<.84)starBurst(400,-65,127,goalAge,YELLOW)
 });
 function discoBall(x,y,s,b){
@@ -2613,7 +2864,7 @@ stage(13,(p,{X,Y})=>{
   shade(x+d*q*51,165,96,21);
   pal(x+d*q*76,60-48*q,1.04,model?'phones':'bunny',{tint:MINT,a:d*q*.3+.057*sin(b*PI),look:d*q,state:model?q>.19?'happy':'':state,hands:[[-104,38-(d<0?q*109:0)],[104,38-(d>0?q*109:0)]]});
   if(q>.04){laneToken(x+139*d,-65,d<0?1:2,39);starBurst(x+d*138,71,86,gap,col)}
-  actionChip(x,-173,model?(player?'示范结束':'看我跳'):(player?'反着跳':'准备好'),active?YELLOW:WHITE,29,.035*i)
+  actionChip(x,-173,model?(player?'示范结束':'看我跳'):(player?'跟箭头':local>=3?'反过来':'准备好'),active?YELLOW:WHITE,29,.035*i)
  }
  discoBall(0,-143,.69,b);
  line([0,-76,0,170],INK,12);seg(0,-72,0,168,MINT,5);
@@ -2621,7 +2872,7 @@ stage(13,(p,{X,Y})=>{
  for(let i=0;i<8;i++){
   let n=ns.find(n=>n.at===offset+4+i*.5);if(!n||b<offset+i*.5)continue;
   let x=(i-3.5)*53,y=181;
-  laneToken(x,y,player?n.side:n.model,21)
+  laneToken(x,y,player||local>=3?n.side:n.model,21)
  }
 });
 
@@ -2662,17 +2913,23 @@ stage(14,p=>{
   let px=x-i*(92-57*q-17*sin(b*PI)),py=29+q*56+(held?45:0);
   paw(px,py,39,-i*.3,6);
   if(d<.6)starBurst(x,102,107,d,c);
-  if(eligible(n)&&s===n.side){
-   let target=active?active.end:n.at;
-   let v=clamp((target-b)/1.44);
-   place(x,-75-v*104,1+.13*(1-v),.01);
-   pill(0,0,n.len?193:148,69,c,INK,6);
-   if(n.len){head(held?'松开':'按住',-i*28,0,29,INK,85);arrowMark(i*49,0,1.1,s)}
-   else for(let k of [-1,1])arrowMark(k*30,0,1.01,s);
-   pop()
+  // Each arrow now actually lands at the record centre, including fast pairs.
+  for(let item of ns){
+   if(item.side!==s)continue;
+   const up=active===item&&(b-item.at)>.16,at=up?item.end:item.at,d=at-b;
+   if(d>1.52||d<-.19||!up&&p.hit(item))continue;
+   const yy=103-min(1.6,d)*196;
+   if(up&&d>1.22)continue;
+   if(!up&&item.len&&d>.08){
+    const top=max(-180,yy-item.len*196);
+    if(top<yy){seg(x,yy,x,top,INK,27);seg(x,yy,x,top,c,16)}
+   }
+   const label=up?'松':item.len?'按':'';
+   if(up){disc(x,yy,41,MINT,INK,6);head('松',x,yy-2,40,INK,65)}
+   else laneToken(x,yy,s,42,label);
+   if(item.len&&!up)arrowMark(x+65*i,yy,1.05,s,c);
   }
  }
- function eligible(n){return n.side&&p.dist<1.6}
  panel(-59,8,118,195,14,INK,4,3);
  for(let j=0;j<4;j++){
   let x=(j-1.5)*23;seg(x,90,x,179,'#8979a9',5);box(x-8,124+sin(b*PI*.5+j)*24,16,28,3,j%2?MINT:RED);
@@ -2714,19 +2971,27 @@ stage(15,(p,{X,Y})=>{
  if(active){for(let i of [-1,1])seg(91*i,156,147*i,351,'#ff717c',20)}
  shade(x,207,166);
  for(let n of all){
-  if(hit(n))continue;
-  let d=n.at-b;if(d>1.74||d<-.46)continue;
+  if(hit(n)||n.tag==='rest'||n.side===3)continue;
+  let d=n.at-b;if(d>1.74||d<-.38)continue;
   let q=clamp(1-d/1.75,0,1.6),x=signedLane(n)*q*336,y=-98+q*q*206;
-  if(n.tag==='rest')crossMark(x,y,.67+1.49*q);
-  else laneToken(x,y,n.side,33+29*q,n.side===3?'刹':'')
+  laneToken(x,y,n.side,33+29*q)
  }
  car(x,104,.97,MINT,.12*side*kick(elapsed,.6),!!active,b);
+ for(let n of all){
+  if(n.side!==3&&n.tag!=='rest')continue;
+  const t=active===n&&b>n.at+.17?n.end:n.at,d=t-b;
+  if(d>1.38||d<-.17||p.mark?.stop&&n.tag!=='rest'&&p.mark.at<t)continue;
+  const y=108-180*d;
+  if(n.tag==='rest')crossMark(0,y,1.6);
+  else if(active===n&&t===n.end){disc(0,y,46,MINT,INK,6);head('松',0,y,45)}
+  else laneToken(0,y,3,51,'刹')
+ }
  if(p.rests.some(n=>n.at-b>-.12&&n.at-b<min(p.dist,1.38)))actionChip(0,-193,'停拍',RED,29);
- else if(p.p&&p.dist<1.42)actionChip(-16,-193,active?'过线松手':p.p.side===3?'合按刹车':p.p.side===1?'左转':'右转',laneColor(p.p.side),29,.02);
+ else if(p.p&&p.dist<1.42)actionChip(-16,-193,active?'绿圈松手':p.p.side===3?'合按刹车':p.p.side===1?'左转':'右转',laneColor(p.p.side),29,.02);
  if(active){
-  pill(0,-105,289,34,INK,WHITE,4);
+  pill(-322,-112,243,34,INK,WHITE,4);
   let v=clamp((b-active.at)/active.len);
-  if(v>.04)box(-137,-114,274*v,19,9,YELLOW);star(132,-105,26,YELLOW,INK,4)
+  if(v>.05)box(-435,-121,221*v,19,9,MINT);star(-211,-112,26,YELLOW,INK,4)
  }
  if(elapsed<.64)starBurst(x,118,144,elapsed,laneColor(prev.side))
 });
@@ -2771,9 +3036,9 @@ stage(16,p=>{
  let {b,ns,state,dist,hit,elapsed,u}=p;
  for(let n of ns){
   let d=n.at-b;if(d>2.03||d<-.87||hit(n))continue;
-  let x=-422+(2-d)*415,y=-16-93*sin(PI*(2-d)*.49);
-  if(d<0){x=409-163*d;y=-22-232*d}
-  airDash(x-47,y,1.4,WHITE);starShadow(x,y,56,2*b,YELLOW)
+  let x=-422+(2-d)*382.5,y=29-45*clamp(d*.5)-93*sin(PI*(2-d)*.5);
+  if(d<0){x=343-163*d;y=29-232*d}
+  if(d>.57){airDash(x-47,y,1.4,WHITE);starShadow(x,y,52,2*b,YELLOW)}
  }
  let r=1+.049*sin(b*PI);
  place(-26,-13,r,.18*sin(b*PI*.3));
@@ -2792,7 +3057,11 @@ stage(16,p=>{
  else musicSign(-27,-14,51,LILAC,b*.07,true);
  dance(-454,24,.91,'wizard',b,{look:.7,hop:8});
  dance(431,38,.94,'phones',b,{look:-.61,state,hop:11,tint:VIOLET,hands:[[-108,15],[-47,77]]});
- if(dist>=0&&dist<.66)promptRing(343,29,53,dist,YELLOW);
+ for(let n of ns){
+  let d=n.at-b;if(d>.57||d<-.45||hit(n))continue;
+  const x=343-(d>=0?382.5:163)*d,y=d>=0?29-22.5*d-93*sin(PI*(2-d)*.5):29-232*d;
+  if(d<.48){airDash(x-47,y,1,WHITE);starShadow(x,y,47,2*b,YELLOW)}
+ }
  if(elapsed<.69){starShadow(369,36-elapsed*69,50,-.4);starBurst(364,38,115,elapsed)}
 });
 function cog(x,y,r,rot,c,center){
@@ -2872,15 +3141,14 @@ stage(18,p=>{
  for(let n of ns){
   if(hit(n)||n.at-b>1.56||n.at-b<-.56)continue;
   let d=n.at-b;
-  if(n.len){let px=-26-267*d;starShadow(px,-162+77*d,39+.35*u,.23+b,MINT)}
+  if(n.len){let px=-29-267*d;starShadow(px,-160+77*d,39+.35*u,.23+b,MINT)}
   else{
    let px=334+d*220,py=-37-sin(d*PI)*92;
    starShadow(px,py,43,.35+b,YELLOW);
-   if(d>0&&d<1)promptRing(334,-37,43,d)
   }
  }
  if(p.p||active){
-  let a=active?'松手弹射':p.p?.len?'按住绕行':'点星星';
+  let a=active?(p.dist<.09?'松手！':'绕完再松'):p.p?.len?'按住绕行':'点星星';
   actionChip(-374,42,a,active?MINT:YELLOW,25,-.05)
  }
  if(p.prev&&!p.prev.len&&p.elapsed<.65)starBurst(334,-37,100,p.elapsed,WHITE)
@@ -3002,10 +3270,9 @@ stage(20,(p,{X,Y})=>{
    let xx=x+56*i*d,yy=55-205*d;
    if(n.tag==='rest')crossMark(xx,yy,1.27);
    else laneToken(xx,yy,n.side,38,n.len?'按':'');
-   if(d<.82&&d>0)promptRing(x,58,51,d,n.side===3?YELLOW:WHITE)
   }
  }
- if(hold){actionChip(0,1,p.dist<.22?'松手！':'合拍按住',MINT,25);for(let i of [-1,1])promptRing(i*119,58,51,p.dist,YELLOW)}
+ if(hold)actionChip(0,1,p.dist<.09?'松手！':'合拍按住',MINT,25);
  if(ended)starBurst(0,7,263,p.pp,WHITE,1,27);
  if(!prefs.reduced)for(let j=0;j<(ended?86:32);j++){
   let a=rnd(j+3),beyond=rnd(j+60),x=lerp(-X,X,a),y=mod(beyond*781+b*48,777)-368;
@@ -3077,17 +3344,25 @@ function currentPrompt(p,brief=false){
  let count=p.p?.len||0;
  if(b<r.begin-.14)return r.begin?'从小节开头继续':'听四拍，准备好';
  if(b>r.N-.58)return '演出结束';
+ const q=p.mark;
+ if(q?.focus&&q.contact)return cueInstruction(p);
+ if(L.echo&&local<3)return st===13?'先看示范，别按':'先听四拍';
+ if(L.echo&&local<4)return st===13?'准备反着跳':'轮到你，准备接';
+ let instruction=cueInstruction(p);
+ if(instruction)return instruction;
+ if(st===6&&q)return '看板头的黄圈';
+ if(st===3&&q&&dist>2.1)return '等下一阵雨';
  if(r.id===20&&p.end<r.N&&p.end-b<2.08&&!active){
   const nd=LEVELS[stageNumber(20,p.end)];
   return '下一幕  '+nd.title+'  ·  '+(nd.split?nd.duo?'左右合拍':'分左右':nd.id===4?'长按松手':'点按')
  }
  if(L.echo)return local<4?(st===13?'看示范，先别按':'先听四拍'):(st===13?'左右反着跳':'照着敲一遍');
- if(active)return dist<=.17?'松手！':dist<=1.03?'按住，准备松手':'按住  ·  还剩 '+ceil(dist-.04)+' 拍';
+ if(active)return dist<=.09?'松手！':dist<=1.03?'绿圈合拢时松手':'按住  ·  还剩 '+ceil(dist-.04)+' 拍';
  if(p.rests.some(n=>n.at-b>-.25&&n.at-b<min(dist,1.06)))return '停一拍，别按';
  if(p.p?.side===3&&dist<1.2)return count?'按住合拍键':'双手一起拍';
  if(st===20)return '谢幕合奏，跟着聚光灯敲';
- if(st===1)return mod(b,2)<.6?'听同伴敲':'接下一拍';
- if(st===2&&p.p?.tag==='high')return '高抛，等三拍';
+ if(st===1)return '先听同伴敲';
+ if(st===2&&p.p?.tag==='high')return '高抛  ·  看盘子上的黄圈';
  if(st===9&&p.p&&!p.p.len)return '跟着点按撒料';
  if(st===16)return '发射两拍后接住';
  if(count&&dist<1.6)return (p.p.side===1?'左边':p.p.side===2?'右边':'')+'按住 '+count+' 拍';
@@ -3110,7 +3385,7 @@ function laneMark(x,y,side,lab='',s=1,mode=0,wrong=false){
  }else if(mode===-1){
   disc(0,0,21,co,INK,4);icon('close',0,0,15,INK)
  }else if(lab==='松'){
-  disc(0,0,23,WHITE,INK,4.5);head('松',0,0,25,INK,42)
+  disc(0,0,23,MINT,INK,4.5);head('松',0,0,26,INK,42)
  }else if(lab==='听'){
   disc(0,0,21,'#897ea9',INK,3.6);musicSign(0,0,14,WHITE,.13)
  }else{
@@ -3124,12 +3399,20 @@ function laneMark(x,y,side,lab='',s=1,mode=0,wrong=false){
  }
  pop()
 }
+function railToken(p,n,tail,x){
+ if(n.tag==='rest'){laneMark(x,0,0,'',.96,0,true);return}
+ const result=p.status(n,tail?'r':'h');
+ const lab=tail?'松':n.len&&!n.side?'按':n.len&&n.side?laneText[n.side]:n.stage===6?'跳':'';
+ laneMark(x,0,n.side,lab,1,result>0?1:result<0?-1:0)
+}
 function rail(p,x,y,w,sc=1){
  place(x,y,sc);
+ const mark=p.mark,active=mark?.focus&&mark.contact,accent=mark?.stop?RIGHT:mark?.up?MINT:YELLOW;
  let ww=w/sc,mid=-ww*.5+min(143,ww*.21),stride=clamp((ww-60)/(ww>840?5.9:5.08),99,193),b=p.b;
  pill(0,5,ww,69,INK,INK,4);pill(0,0,ww,69,'#382b50',INK,5);
  g.save();roundPath(-ww/2+1,-33,ww-2,66,32);g.clip();
  rect(-ww*.5,-35,ww*.5+mid,70,'#221a32');
+ rect(mid-33,-34,66,68,active?accent:'#72613e');
  seg(-ww/2,0,ww/2,0,'#63557b',3);
  for(let k=floor(b)-3;k<b+ww/stride+1;k++){
   let xx=mid+(k-b)*stride;
@@ -3159,16 +3442,19 @@ function rail(p,x,y,w,sc=1){
   for(let j=0;j<=(n.len?1:0);j++){
    let x=mid+((j?n.end:n.at)-b)*stride;
    if(x< -ww*.5-33||x>ww*.5+34)continue;
-   let result=p.status(n,j?'r':'h');
-   let lab=j?'松':n.len&&!n.side?'按':n.len&&n.side?laneText[n.side]:'';
-   laneMark(x,0,n.side,lab,1,result>0?1:result<0?-1:0)
+   railToken(p,n,j,x)
   }
  }
- let radius=29+p.sqz*2;
- disc(mid,0,radius,null,INK,9);disc(mid,0,radius,null,YELLOW,5);
- if(p.active)disc(mid,0,15,MINT,INK,4);
+ const radius=30;
+ disc(mid,0,radius,null,INK,10);disc(mid,0,radius,null,accent,5);
+ if(mark?.up&&mark.d>.26){
+  disc(mid,0,14,MINT,INK,4);
+  arc(mid,0,21,-HALF,-HALF+TAU*mark.fill,MINT,5)
+ }
  pop();
- for(let s of [-1,1])poly([mid,s*29,mid-11,s*43,mid+11,s*43],YELLOW,INK,3.5);
+ if(mark&&abs(mark.d)*stride<57)railToken(p,mark.n,mark.up,mid+mark.d*stride);
+ const shift=mark?.focus?10*mark.v:11;
+ for(let s of [-1,1])poly([mid,s*(27+shift),mid-13,s*(44+shift),mid+13,s*(44+shift)],active?WHITE:accent,INK,4);
  pop()
 }
 function beatMeter(x,y,sp,beat,c=YELLOW){
@@ -3199,8 +3485,9 @@ function topScore(p,w,h,port){
   let room=min(w-2*len-155,w-824,519);
   let wp=clamp(room*.94,254,520);
   scoreProgress(w*.5,y-17,wp,r.b,r.N,p.L.c,r.id===20);
-  pill(w*.5,y+25,wp+36,47,INK);
-  words(currentPrompt(p),w*.5,y+24,23,PAPER,wp+6)
+  const hit=p.mark?.contact,accent=hit?(p.mark.stop?RIGHT:p.mark.up?MINT:YELLOW):INK;
+  pill(w*.5,y+25,wp+36,47,accent,INK,3);
+  words(currentPrompt(p),w*.5,y+24,24,hit?INK:PAPER,wp+6)
  }else{
   scoreProgress(w*.5,y+68,277,r.b,r.N,p.L.c,r.id===20);
   if(h>1200){
@@ -3275,11 +3562,30 @@ function pads(p,x,y,width,h,port,extra=0){
   let physical=s===0?current.length>0:current.includes(s)||s===3&&current.includes(1)&&current.includes(2);
   let hit=(p.b-r.hands[s])*r.spb<.095&&r.hands[s]>r.begin-.08;
   let hold=!!active&&active.side===s;
-  let up=p.p&&p.p.side===s&&p.dist<=.255&&p.dist>=-.12;
-  if(hold)label=p.dist<.32?'松手':'按住';
+  const q=p.mark,show=q?.focus&&!q.stop&&q.side===s;
+  let up=show&&q.contact;
+  if(hold)label=q?.up&&q.contact?'松手':'按住';
   else if(p.p?.len&&p.p.side===s&&p.dist<=1.28)label=s===3?'合':'按住';
+  else if(!s&&p.st===9)label='撒料';
+  else if(!s&&p.st===18)label='点星星';
+  if(show&&q.up&&q.contact)label='松手';
   let hotkey=port?'':s===0?'空格':s===1?'F':s===2?'J':'';
   drawKey(xx,y,s,w,h,label,physical||hit,hold,up,hotkey,s===3&&!port?'空格':'');
+  if(show){
+   // The two rails below the label meet on the beat, not before it.
+   const half=(w-min(84,w*.38))*.5,base=y+(physical||hit||hold?6:up?-3:0)+h*.35;
+   const v=q.up?(q.d<=q.span?q.v:1):q.v;
+   const target=half*v;
+   seg(xx-half,base,xx+half,base,'#21183054',6);
+   if(!q.up||q.d<=q.span)for(const side of [-1,1]){
+    seg(xx+side*half,base,xx+side*target,base,INK,6);
+    disc(xx+side*target,base,6.6,q.up?MINT:WHITE,INK,3)
+   }
+   if(q.contact){
+    const col=q.up?MINT:WHITE;
+    box(xx-w/2-3,y-h/2-3,w+6,h+10,min(h*.44,47),null,col,7)
+   }
+  }
   livePads.push({x:xx+extra,y,w,h,side:s})
  };
  if(split){
@@ -3350,12 +3656,13 @@ function feedbackBar(p,w,h,port,extra=0){
 function countdown(p,w,h,port){
  let n=p.r.begin-p.b;if(n<=0)return;
  let v=frac(p.b),z=clamp(ceil(n),1,p.r.begin?2:4);
- let sc=port?1.12:1;
- place(w*.5,h*(port?.44:.44),sc*(prefs.reduced?1:1+.16*pulse(p.b)),bop(p.b)*.27);
+ const last=n<=1.02,mini=last&&p.r.notes.some(k=>k.at>=p.r.begin&&k.at<=p.r.begin+1.1);
+ let sc=mini?.59:port?1.12:1;
+ place(w*.5,mini?(port?max(203,h*.29):175):h*.44,sc*(prefs.reduced?1:1+.16*pulse(p.b)),bop(p.b)*.27);
  jag(0,0,118,114,10,YELLOW,INK,7,.765);
  sticker(String(z),-4,-3,108,WHITE,123,15,INK,true);
  pop();
- if(port&&h<=1200||!port)actionChip(w*.5,h*.44+150,p.L.rule,WHITE,25)
+ if(!mini&&(port&&h<=1200||!port))actionChip(w*.5,h*.44+150,p.L.rule,WHITE,25)
 }
 function cheer(p,w,h,port){
  const age=(p.b-p.r.lastBonus)*p.r.spb;
@@ -3585,15 +3892,16 @@ function choose(id){
  go('intro')
 }
 function firstTip(L){
+ if(L.id===6)return '看板头黄圈。「跳」点一下，「按」按住，「松」进圈就放开。';
  if(L.remix)return '每 16 拍换一幕，留意上方的换场提示。';
- if(L.echo)return '音符先听，轮到你再按。';
+ if(L.echo)return '音符先听，白圈合拢时轮到你按。';
  if(L.duo)return '图标进黄圈就按，合字用空格或同时点左右。';
  if(L.traps)return '圆点进黄圈时拍照，红叉停一拍。';
  if([4,6,9,11,14,18].includes(L.id))return '图标进黄圈就按，长条到「松」再抬手。';
- if(L.id===1)return '音符先听，圆点进黄圈时敲鼓。';
+ if(L.id===1)return '先听同伴敲鼓。白圈合上黄圈时，敲中间的红鼓。';
  if(L.id===16)return '数两拍接星星，圆点进黄圈时按。';
- if(L.split)return '蓝左红右，图标进黄圈时按。';
- return '圆点进黄圈时按一下。'
+ if(L.split)return '蓝左红右，白圈合拢时按。';
+ return '白圈缩到黄圈时按一下，听准落点的敲击声。'
 }
 function openCardPreview(r,x,y,w,h){
  let R=32;
@@ -3615,7 +3923,7 @@ function openCardPreview(r,x,y,w,h){
  hot('demoReplay',ready?'重新播放示范':'点按试听示范',x+w/2,y+h/2,w,h,()=>choose(r.id));
  let last=r.notes.filter(n=>n.at<=r.b).at(-1);
  let hold=r.holding?.n;
- let tag=hold?'按住':last?.len&&r.b-last.end>=0&&r.b-last.end<.73?'松手':last&&r.b-last.at<.52?laneText[last.side]:p.L.echo&&p.local<4?'听':'';
+ let tag=hold?'按住':last?.len&&r.b-last.end>=0&&r.b-last.end<.73?'松手':last&&r.b-last.at<.52?(r.id===6?'跳':laneText[last.side]):p.L.echo&&p.local<4?'听':'';
  if(tag){let x1=x+w-66,y1=y+51;
   laneToken(x1,y1,last?.side||0,35,tag);
  }
@@ -3789,7 +4097,7 @@ function settingsScreen(){
  btn('calibrate','跟拍校准',r*.5-92,yy,187,57,YELLOW,calibrate,{size:25,ico:'target'});
  let sy=yy+(portrait?110:81),offs=r*.252;
  toggleBtn('rail','节拍提示带',-offs,sy,r*.477);
- toggleBtn('metro','节拍器',offs,sy,r*.477);
+ toggleBtn('metro','落点节拍器',offs,sy,r*.477);
  toggleBtn('reduced','减少闪动',-offs,sy+(portrait?96:75),r*.477);
  toggleBtn('assist','宽松判定',offs,sy+(portrait?96:75),r*.477);
  let bottom=h/2-(portrait?77:61);
@@ -3808,7 +4116,7 @@ function scheduleCal(){
  if(!cal||!audioCtx||cal.ready)return;
  while(cal.idx<16&&cal.time+cal.idx*cal.step-acNow()<.36){
   const at=cal.time+cal.idx*cal.step,delta=at-acNow();
-  if(delta>-.02)fx('wood',1.25,cal.idx%4===0?1.28:1,delta,true);
+  if(delta>-.02)fx('wood',1.25,cal.idx%4===0?1.28:1,delta,true,0,at);
   cal.idx++
  }
  if(heard(null,true)>cal.time+15.55*cal.step){
@@ -3860,9 +4168,9 @@ function helpScreen(){
  sheet('跟着理想同学打拍子',w,h,PAPER);
  let rows=[
   ['先看示范','选一关，听完一句再开始。练习会放慢到 0.78 倍。','eye',MINT],
-  ['听到提示，再接拍','音符是同伴示范。圆点进入黄圈时按空格或轻点。','music',YELLOW],
+  ['白圈合拢就按','白圈对齐黄圈时按键。清脆的敲击声也是落点。','music',YELLOW],
   ['分左右，或一起按','左边用 F，右边用 J。合拍用空格或同时按 F 和 J。','grid',SKY],
-  ['有长条就按住','在长条开头按下，到「松」字时抬手。红叉别按。','time',PINK],
+  ['绿圈合拢就松','长条开头按住，绿圈合拢松手。音符先听，红叉别按。','time',PINK],
   ['拿到星星','满分 10 万。6.5 万过关，8.4 万两星，9.5 万三星。','star',GOLD]
  ];
  let step=portrait?156:92;
@@ -3911,7 +4219,7 @@ function pauseScreen(){
  let L=LEVELS[stageNumber(run.id,run.b)];
  words(id2(run.id)+'  '+L.title+'    /    '+L.tag,0,y+121,29,INK,w-51);
  words(L.rule,0,y+174,26,INK,w-56);
- words('继续时会从当前小节重新数拍。',0,y+216,22,INK2,w-86);
+ words(timingAdvice(run.S)||'继续时会从当前小节重新数拍。',0,y+216,22,INK2,w-86);
  let spacing=portrait?125:95;
  let start=y+(portrait?339:291);
  btn('resume','继续演出',0,start,416,81,RED,resumeGame,{fg:WHITE,ico:'play',size:34,stick:true,r:43,gloss:true});
@@ -3923,7 +4231,15 @@ function pauseScreen(){
  pop()
 }
 
+function timingAdvice(s){
+ if(s.measured<7)return '';
+ const mean=round(s.delta*1000/s.measured);
+ if(abs(mean)<45||max(s.early,s.late)<s.measured*.62)return '';
+ return '平均'+(mean>0?'晚':'早')+' '+abs(mean)+' 毫秒，可在声音设置里跟拍校准。'
+}
 function scoreAdvice(s){
+ const advice=timingAdvice(s);
+ if(advice&&!s.newAll&&s.points<100000)return advice;
  if(s.practice)return '练习不计入纪录，随时可以挑战原速。';
  if(s.newAll)return starSum()===60?'集齐 60 颗星！理想同学的四辑演出全部三星！':'四辑演出全部通关，来收集剩下的星星吧！';
  if(s.points===100000)return '所有动作都正中拍点！';

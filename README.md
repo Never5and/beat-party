@@ -11,6 +11,12 @@
 | 霓虹夜班 | [14 搓碟高手](https://never5and.github.io/beat-party/#stage=14) | 按箭头左右搓碟，长箭头要按住再松开 |
 | 星际返场 | [20 全员返场](https://never5and.github.io/beat-party/#stage=20) | 每 16 拍换一幕，最后和十位同伴合奏 |
 
+## 怎样对准拍点
+
+白圈缩到舞台上的黄圈时按下。遇到长条，按住到绿圈合拢再松手。节拍带和按键下方的小点也能帮你判断时机。默认的落点节拍器用短敲声提示按下，松手时的音色更亮。
+
+[06 浪尖起跳](https://never5and.github.io/beat-party/#stage=6) 里盯住冲浪板尖的黄圈。开头的两个「跳」依次进圈，每次轻点一下，接下来「按」进圈时按住，等长浪尾端的「松」进圈再放手。
+
 ## 扫码开玩
 
 <a href="https://never5and.github.io/beat-party/"><img src="docs/qr.png" width="180" alt="扫描二维码打开理想同学节拍派对"></a>
