@@ -89,4 +89,4 @@ L1 或 LB 击左拍，R1 或 RB 击右拍，× 或 A 用于单拍和合拍。长
 
 主菜单曲和 20 首关卡曲选自 [NullRights](https://nullrights.com/about) 标注 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 的条目。每首使用按节拍剪辑、处理响度后的片段。作者、原发布页和目录条目见[音乐手册](https://never5and.github.io/beat-party/guide.html#songs)。音乐的许可标记仅适用于所列曲目。
 
-抖音、小红书、视频号同名 **拉少年下水**。
+抖音、小红书、视频号、理想社区同名 **拉少年下水**。
