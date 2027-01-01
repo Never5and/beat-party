@@ -2,6 +2,144 @@
 <html lang="zh-Hans">
 <head>
 <meta charset="utf-8">
+<script>
+/* Shared by the shelf and the standalone builds. Keep the original device
+   pixel ratio for CSS/input. Only the games' render targets use .density(). */
+(function(key){
+ 'use strict';
+ if(window.N5Display)return;
+ const q=new URLSearchParams(location.search),name='never5and-performance.v1';
+ const isHall=key==='shelf',dual=window!==parent&&q.get('hall')==='2';
+ const valid=x=>['auto','8155','full'].includes(x);
+ let pref='auto',parentLink=null;
+ try{if(dual&&parent.location.origin===location.origin)parentLink=parent.Never5andLounge}catch{}
+ try{const v=localStorage.getItem(name);if(valid(v))pref=v}catch{}
+ if(valid(q.get('perf')))pref=q.get('perf');
+ let fixed=!!parentLink,reason='',identified=false;
+ const info=[navigator.userAgent,navigator.platform,navigator.userAgentData?.platform].filter(Boolean).join(' ');
+ const android=/Android|Li[ _-]?Auto|Li[ _-]?Xiang|\bIVI\b|Automotive|理想|Qualcomm|Adreno|QCOM/i.test(info);
+ const chip=s=>/(?:^|[^a-z0-9.])(?:SA|SM|QCOM|Snapdragon|Qualcomm)?[ _/-]?8155P?(?![a-z0-9.])/i.test(s);
+ const car=s=>/\bLi[ _-]?(?:Auto|Xiang)|理想|\bL9\b|Automotive|HeadUnit|\bIVI\b|carbrowser|车机|LiOS|LiCar/i.test(s);
+ let gpu='';
+ function renderer(){
+  if(!android||dual||chip(info)||pref!=='auto')return '';
+  let ctx;
+  try{
+   const c=document.createElement('canvas');c.width=c.height=2;
+   ctx=c.getContext('webgl',{alpha:false,antialias:false,depth:false});
+   const ext=ctx&&ctx.getExtension('WEBGL_debug_renderer_info');
+   return ext?String(ctx.getParameter(ext.UNMASKED_RENDERER_WEBGL)):'';
+  }catch{return ''}
+  finally{try{ctx?.getExtension('WEBGL_lose_context')?.loseContext()}catch{}}
+ }
+ function detect(s){
+  if(chip(s)){identified=true;reason='8155'}
+  // Adreno 640 also appears on phones. Require an in-car hint for this fallback.
+  else if(!identified&&car(s)&&/Adreno(?:\s*\(TM\))?[\s_-]*640\b/i.test(s)&&!/\b(?:SA)?8295P?\b/i.test(s)){
+   identified=true;reason='车机 GPU';
+  }
+ }
+ gpu=renderer();detect(info+' '+gpu);
+ let slow=false,scale=1;
+ const economical=()=>pref==='8155'||pref==='auto'&&(identified||slow);
+ function refresh(){
+  const low=economical();
+  document.documentElement.dataset.rendering=low?'eco':'standard';
+  if(low)document.documentElement.dataset.profile=pref==='8155'?'8155':reason||'adaptive';
+  else delete document.documentElement.dataset.profile;
+  window.dispatchEvent(new CustomEvent('n5profile',{detail:{low}}));
+ }
+ function update(){
+  const old=economical();
+  if(!fixed)detect(info+' '+gpu+' '+(model||''));
+  refresh();
+  if(old!==economical()&&!isHall)window.dispatchEvent(new Event('resize'));
+ }
+ let model='';
+ if(!fixed&&pref==='auto'&&navigator.userAgentData?.getHighEntropyValues){
+  navigator.userAgentData.getHighEntropyValues(['model']).then(o=>{model=o.model;update()}).catch(()=>{});
+ }
+ function pair(auto=false){
+  if(parentLink){parentLink.settings?.(window);return true}
+  if(location.protocol==='file:')return false;
+  const origin=/^https?:$/.test(location.protocol)&&(
+    location.hostname==='never5and.github.io'||location.protocol==='http:'||
+    location.hostname==='localhost'||location.hostname==='127.0.0.1')?location.origin:'https://never5and.github.io';
+  const url=new URL('/ten-views-play/games/',origin);
+  url.searchParams.set('dual','1');
+  url.searchParams.set('game',key==='duet'||key==='steady'?'music':key);
+  if(valid(q.get('perf')))url.searchParams.set('perf',pref);
+  if(auto===true)location.replace(url.href);else location.assign(url.href);
+  return true;
+ }
+ function adapt(){
+  if(pref!=='auto'||economical())return;
+  slow=true;reason='adaptive';refresh();
+  if(!isHall)window.dispatchEvent(new Event('resize'));
+ }
+ let count=0,last=0,sum=0,misses=0,windows=0;
+ function sample(now){
+  const dt=now-last;last=now;
+  if(document.hidden||dt>250||dt<5||pref==='full')return;
+  count++;sum+=dt;if(dt>42)misses++;
+  if(sum<2200||count<16)return;
+  const struggling=sum/count>42&&misses/count>.35;
+  if(struggling)windows++;else windows=0;
+  if(!economical()&&windows>=2&&pref==='auto'){
+   adapt();windows=0;
+  }else if(economical()&&windows>=2&&scale>.76){
+   scale=Math.max(.76,scale-.12);windows=0;
+   window.dispatchEvent(new Event('resize'));
+  }
+  count=0;misses=0;sum=0;
+ }
+ const device=window.N5Display={
+   key,pair,sample,adapt,get embedded(){return !!parentLink},
+   pad:yes=>parentLink?.pad?.(window,yes),
+   fullscreen:()=>parentLink?.fullscreen?.(window),
+   get low(){return economical()},get scale(){return scale},get pref(){return pref},
+   get reason(){return pref==='8155'?'手动':pref==='full'?'':reason},
+   get fps(){return economical()?30:60},
+   density(ratio=window.devicePixelRatio||1,canvas=false){
+    if(!economical())return ratio;
+    const limit=canvas?1152000:835000;
+    return Math.min(ratio,1,Math.sqrt(limit/Math.max(1,innerWidth*innerHeight)))*scale;
+   },
+   set(value){
+    if(fixed||!valid(value))return;
+    pref=value;slow=false;scale=1;windows=0;count=0;sum=0;misses=0;
+    if(pref==='auto'&&!gpu)gpu=renderer();
+    try{localStorage.setItem(name,pref)}catch{}
+    update();
+   }
+ };
+ refresh();
+ if(isHall)return;
+ if(!parentLink&&(q.get('pair')==='1'||q.get('dual')==='1'||location.hash==='#dual'||
+   (key==='duet'||key==='steady')&&q.get('mode')==='pair'&&q.get('join')!=='clock')&&pair(true))return;
+ if(parentLink&&parentLink.init?.(window,key,device))return;
+ // Cap drawing only. Animation timestamps, physics and audio are in real time.
+ if(['duet','steady','music'].includes(key))return;
+ const frame=requestAnimationFrame.bind(window),pending=new Map();
+ let slot=0,scheduled=false,at=-Infinity;
+ function next(now){
+   if(!pending.size){scheduled=false;return}
+   const step=economical()?1000/30:0;
+   if(now-at+.75<step){frame(next);return}
+   at=step&&now-at<step*1.65?at+step:now;
+   scheduled=false;sample(now);
+   for(const [i,fn] of Array.from(pending)){
+     if(!pending.delete(i))continue;
+     try{fn(now)}catch(err){setTimeout(()=>{throw err},0)}
+   }
+ }
+ if(parentLink||android||economical()||navigator.maxTouchPoints>0){
+  window.requestAnimationFrame=fn=>{const i=++slot;pending.set(i,fn);if(!scheduled){scheduled=true;frame(next)}return i};
+  window.cancelAnimationFrame=i=>pending.delete(i);
+ }
+})('beat');
+</script>
+
 <meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#ffdf38">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -589,6 +727,8 @@ function terminate(msg='已断开',bad=false){
  }
 }
 function open(kind,keep=false){
+ if(kind==='pair'&&window.N5Display?.pair())return;
+ if(kind==='pair'&&socket?.lobby){socket.menu();return}
  if(!root||!ready())return;
  if(kind==='pair'&&(!room()||!playing&&!app.home()))return;
  if(!modal){
@@ -660,6 +800,12 @@ function renderDock(){
  if(key===renderKey)return;renderKey=key;
  el('credit').hidden=!extraMark||!atHome||!!modal;
  dock.hidden=!!modal||!visible||app.noDock;
+ if(window.N5Display?.embedded){
+   if(extraMark&&app.mark&&atHome)app.mark(el('credit'),innerWidth,innerHeight);
+   window.N5Display.pad(!dock.hidden&&!!app.guide);
+   dock.hidden=true;
+   return;
+ }
  if(dock.hidden)return;
  const pair=!!room()&&(atHome||playing);
  el('dual').hidden=!pair;dock.classList.toggle('solo',!pair);
@@ -792,6 +938,8 @@ const cab=window.CarArcade={
  get names(){return PAD_NAMES[currentStyle()]},
  get label(){return primary?.label||''},
  get version(){return 1},
+ get menuReady(){return ready()&&(!app.home||app.home())},
+ unlock(){app?.unlock?.()},
  pads(){return modal||blocked||losingFocus||document.hidden?[]:activePads},
  openPair:()=>open('pair'),openHelp:()=>open('help'),disconnect:()=>terminate(),
  nav:navDOM,nearest,pointer,aim:aimCursor,hideAim:slot=>aimCursor(slot,null),toast,
@@ -1276,7 +1424,7 @@ function fitCanvas(){
  portrait=a<1.15;wide=a>=2.65;compact=cssh<540;
  if(portrait){W=820;H=W/a}
  else {H=max(810,(wide?2460:1270)/a);W=H*a}
- const dpr=min(2.75,window.devicePixelRatio||1,sqrt(4540000/(cssw*cssh)),5200/cssw);
+ const dpr=min(2.75,window.N5Display.density(undefined,true)||1,sqrt(4540000/(cssw*cssh)),5200/cssw);
  canvas.width=max(2,round(cssw*dpr));canvas.height=max(2,round(cssh*dpr));
  D=canvas.width/W;scaleX=W/cssw;scaleY=H/cssh;g.setTransform(D,0,0,canvas.height/H,0,0);baseStyle();
  discardArt();dirty=true
@@ -1890,7 +2038,7 @@ function restoreBook(book,raw){
 }
 function restore(){
  try{
-  let raw=JSON.parse(localStorage.getItem(storageKey)||'{}');
+  let raw=JSON.parse((window.N5Display?.store||localStorage).getItem(storageKey)||'{}');
   if(raw&&typeof raw==='object'){
    for(let key in defaults){
     const v=raw.prefs?.[key];
@@ -1903,7 +2051,7 @@ function restore(){
  }catch{}
 }
 function persist(){
- try{localStorage.setItem(storageKey,JSON.stringify({...save,prefs}))}
+ try{(window.N5Display?.store||localStorage).setItem(storageKey,JSON.stringify({...save,prefs}))}
  catch{if(canSave){canSave=false;toast('浏览器未开放存档，本次成绩仅在当前页面保留',3)}}
 }
 function medal(points){return points>=95000?3:points>=84000?2:points>=65000?1:0}
@@ -1985,7 +2133,7 @@ function updateLag(){
  let delay=(audioCtx.baseLatency||.004)+(audioCtx.outputLatency||.018);
  let projected=now-clamp(delay,0,.72);
  if(typeof audioCtx.getOutputTimestamp==='function'){
-  const s=audioCtx.getOutputTimestamp(),age=wallNow-s.performanceTime*.001;
+  const s=audioCtx.getOutputTimestamp(),age=(window.N5Display.realNow?.()*.001||wallNow)-s.performanceTime*.001;
   const audible=s.contextTime+age,lag=now-audible;
   if(s.contextTime>.001&&age>-.45&&age<.17&&lag>=-.009&&lag<=.78){
    projected=min(now,audible)
@@ -3073,7 +3221,11 @@ function wrongBeat(r,b,side,trap=false,reason='extra'){
  r.events.push(z);addScore(r,z);showHit(r,z)
 }
 function resetPads(){pressed.clear();rival?.keys.clear();pointers.clear();dragPads.clear();downBtn='';heldBtn=''}
-function beatAt(r,stamp){return (heard(stamp)-r.clock)/r.spb}
+if(window.N5Display.syncSong){
+ window.N5Display.readBeat=()=>scene==='play'&&run?(heard()-run.clock)/run.spb:null;
+ window.N5Display.holdSong=()=>{if(scene==='play')pauseGame()};
+}
+function beatAt(r,stamp){return window.N5Display.audioBeat??(heard(stamp)-r.clock)/r.spb}
 function padDown(token,side,stamp,override,player=1){
  if(concert){if(concert.locked)return;player=concert.guest?2:1}
  let r=player===2?rival:run;
@@ -3246,11 +3398,15 @@ async function beginSong(id=selected,practice=false,resuming=false,part=-1,tempo
   if(audioCtx.state!=='running')await audioCtx.resume();
   const buffer=await recordBuffer(id);
   if(scene!=='loading'||seq!==loadingSeq)return;
-  if(document.hidden){run.frozen=run.begin;if(rival)rival.frozen=run.begin;transition('pause');return}
+  if(!window.N5Display.syncSong&&document.hidden){run.frozen=run.begin;if(rival)rival.frozen=run.begin;transition('pause');return}
   if(audioCtx.state!=='running')throw Error('no audio');
-  playNow(buffer)
+  if(window.N5Display.syncSong){
+   const current=()=>scene==='loading'&&seq===loadingSeq;
+   window.N5Display.syncSong(seq,()=>{if(current())playNow(buffer)},current)
+  }else playNow(buffer)
  }catch(e){
   if(seq!==loadingSeq)return;
+  window.N5Display.songError?.();
   run=null;choose(id);toast('音频尚未就绪，请点「开始」重试',3)
  }
 }
@@ -6437,7 +6593,7 @@ function albumHeader(mx,wideSide=false){
  let r=portrait?35:31;
  const cx=portrait?w-295:w-367;
  playerSwitch(cx,portrait?66:58,portrait?204:218,portrait?73:64);
- orb('shuffle','随机一关',w-(portrait?141:197),portrait?66:57,r,'shuffle',()=>choose(1+floor(Math.random()*20)));
+ orb('shuffle','随机一关',w-(portrait?141:197),portrait?66:57,r,'shuffle',()=>choose(1+floor((window.N5Display?.roll?.()??Math.random())*20)));
  orb('settings','声音与校准',w-(portrait?53:114),portrait?66:57,r,'gear',settingsOpen);
  if(!portrait)orb('music','曲目来源',w-43,57,r,'music',()=>go('songs'));
  let y=portrait?min(185,H*.206):H*.221,allWidth=portrait?w-49:w*.736,bw=allWidth/4;
